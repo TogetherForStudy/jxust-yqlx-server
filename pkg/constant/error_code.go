@@ -190,6 +190,16 @@ const (
 	OrganizationNotFound ResCode = 37001
 )
 
+// 38xxx: 课表索引（空教室 / 老师在哪 / 蹭课）
+const (
+	ScheduleIndexNotBuilt     ResCode = 38001
+	ScheduleIndexWeekRequired ResCode = 38002
+	ScheduleIndexWeekInvalid  ResCode = 38003
+	ScheduleIndexSlotInvalid  ResCode = 38004
+	ScheduleIndexImportEmpty  ResCode = 38005
+	ScheduleIndexQueryFailed  ResCode = 38006
+)
+
 var ErrorMetaMap = map[ResCode]ErrorMeta{
 	SuccessCode:                         {HTTPStatus: http.StatusOK, Message: "Success"},
 	CommonRouteNotFound:                 {HTTPStatus: http.StatusNotFound, Message: "路由不存在"},
@@ -285,6 +295,12 @@ var ErrorMetaMap = map[ResCode]ErrorMeta{
 	StoreFileStreamFailed:               {HTTPStatus: http.StatusInternalServerError, Message: "文件流传输失败"},
 	UserActivityQueryFailed:             {HTTPStatus: http.StatusInternalServerError, Message: "查询登录天数失败"},
 	OrganizationNotFound:                {HTTPStatus: http.StatusNotFound, Message: "组织不存在"},
+	ScheduleIndexNotBuilt:               {HTTPStatus: http.StatusNotFound, Message: "该学期尚未建立课表索引"},
+	ScheduleIndexWeekRequired:           {HTTPStatus: http.StatusBadRequest, Message: "请指定周次，或先配置学期起始日期"},
+	ScheduleIndexWeekInvalid:            {HTTPStatus: http.StatusBadRequest, Message: "周次无效"},
+	ScheduleIndexSlotInvalid:            {HTTPStatus: http.StatusBadRequest, Message: "节次格子无效"},
+	ScheduleIndexImportEmpty:            {HTTPStatus: http.StatusBadRequest, Message: "没有可导入的课表数据"},
+	ScheduleIndexQueryFailed:            {HTTPStatus: http.StatusInternalServerError, Message: "课表索引查询失败"},
 }
 
 func LookupErrorMeta(code ResCode) (ErrorMeta, bool) {

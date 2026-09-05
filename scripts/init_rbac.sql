@@ -28,6 +28,9 @@ INSERT INTO `permissions` (`permission_tag`, `name`, `description`, `created_at`
 ('coursetable.class.update.own', '更新本人班级', '', NOW(), NOW()),
 ('coursetable.class.update.all', '管理员更新班级', '', NOW(), NOW()),
 ('coursetable.update', '更新个人课表', '', NOW(), NOW()),
+('schedule.emptyclassroom', '空教室查询', '', NOW(), NOW()),
+('schedule.teacherlocation', '老师在哪', '', NOW(), NOW()),
+('schedule.auditcourse', '蹭课查询', '', NOW(), NOW()),
 ('failrate', '挂科率查询', '', NOW(), NOW()),
 ('failrate.manage', '挂科率管理', '', NOW(), NOW()),
 ('point.get', '积分查看', '', NOW(), NOW()),
@@ -77,9 +80,15 @@ ON DUPLICATE KEY UPDATE
     `description` = VALUES(`description`),
     `updated_at` = NOW();
 
+-- 旧的 schedule.query 已拆成三个独立权限
+DELETE FROM `role_permissions` WHERE `permission_id` IN (
+    SELECT `id` FROM `permissions` WHERE `permission_tag` = 'schedule.query'
+);
+DELETE FROM `permissions` WHERE `permission_tag` = 'schedule.query';
+
 -- 清理并重建角色权限绑定关系
 DELETE FROM `role_permissions` WHERE `role_id` IN (
-    SELECT `id` FROM `roles` WHERE `role_tag` IN ('user_basic', 'user_active', 'operator')
+    SELECT `id` FROM `roles` WHERE `role_tag` IN ('user_basic', 'user_active', 'user_verified', 'operator')
 );
 
 -- 绑定基础用户权限
@@ -94,6 +103,7 @@ WHERE `permission_tag` IN (
     'user.get', 'user.update', 'oss.token.get', 
     'review.create', 'review.get.self',
     'coursetable.get', 'coursetable.class.search', 'coursetable.class.update.own', 'coursetable.update',
+    'schedule.emptyclassroom', 'schedule.teacherlocation', 'schedule.auditcourse',
     'failrate', 'point.get', 'point.spend', 'statistic.get',
     'contribution.get', 'contribution.create',
     'countdown', 'studytask',
@@ -109,7 +119,17 @@ SELECT
     NOW() as created_at,
     NOW() as updated_at
 FROM `permissions`
-WHERE `permission_tag` IN ('coursetable.class.update.all');
+WHERE `permission_tag` IN ('coursetable.class.update.all', 'schedule.teacherlocation');
+
+-- 绑定认证用户权限
+INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`)
+SELECT 
+    (SELECT `id` FROM `roles` WHERE `role_tag` = 'user_verified') as role_id,
+    `id` as permission_id,
+    NOW() as created_at,
+    NOW() as updated_at
+FROM `permissions`
+WHERE `permission_tag` IN ('schedule.teacherlocation');
 
 -- 绑定运营权限
 INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`)
@@ -120,6 +140,7 @@ SELECT
     NOW() as updated_at
 FROM `permissions`
 WHERE `permission_tag` IN (
+    'schedule.teacherlocation',
     'contribution.manage',
     'notification.get.admin', 'notification.create', 'notification.publish',
     'notification.update', 'notification.approve', 'notification.schedule'

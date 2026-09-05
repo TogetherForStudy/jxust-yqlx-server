@@ -86,6 +86,8 @@ Content-Type: application/json
 | `34xxx` | 统计 |
 | `35xxx` | 文件存储 |
 | `36xxx` | 用户活跃度 |
+| `37xxx` | 组织 |
+| `38xxx` | 课表索引 |
 
 ## 完整错误码表
 
@@ -286,6 +288,23 @@ Content-Type: application/json
 | 业务码 | HTTP | 后端常量 | 默认文案 |
 | --- | --- | --- | --- |
 | `36001` | `500` | `UserActivityQueryFailed` | `查询登录天数失败` |
+
+### 组织
+
+| 业务码 | HTTP | 后端常量 | 默认文案 |
+| --- | --- | --- | --- |
+| `37001` | `404` | `OrganizationNotFound` | `组织不存在` |
+
+### 课表索引
+
+| 业务码 | HTTP | 后端常量 | 默认文案 |
+| --- | --- | --- | --- |
+| `38001` | `404` | `ScheduleIndexNotBuilt` | `该学期尚未建立课表索引` |
+| `38002` | `400` | `ScheduleIndexWeekRequired` | `请指定周次，或先配置学期起始日期` |
+| `38003` | `400` | `ScheduleIndexWeekInvalid` | `周次无效` |
+| `38004` | `400` | `ScheduleIndexSlotInvalid` | `节次格子无效` |
+| `38005` | `400` | `ScheduleIndexImportEmpty` | `没有可导入的课表数据` |
+| `38006` | `500` | `ScheduleIndexQueryFailed` | `课表索引查询失败` |
 
 ## 前端处理建议
 

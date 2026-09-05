@@ -285,9 +285,17 @@
           "is_enabled": {
             "type": "boolean"
           },
+          "role_ids": {
+            "additionalProperties": true,
+            "type": "object"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "user_ids": {
+            "additionalProperties": true,
+            "type": "object"
           }
         },
         "type": "object"
@@ -661,28 +669,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "request_BatchGrantFeatureRequest": {
-        "properties": {
-          "expires_at": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "user_ids": {
-            "items": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "minItems": 1,
-            "type": "array"
-          }
-        },
-        "required": [
-          "user_ids"
-        ],
         "type": "object"
       },
       "request_ConvertToScheduleRequest": {
@@ -1062,20 +1048,20 @@
       },
       "request_GrantFeatureRequest": {
         "properties": {
-          "expires_at": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
           "user_id": {
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "user_ids": {
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
-        "required": [
-          "user_id"
-        ],
         "type": "object"
       },
       "request_GrantPointsRequest": {
@@ -1629,6 +1615,43 @@
         },
         "type": "object"
       },
+      "response_AuditCourseResponse": {
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "list": {
+            "items": {
+              "$ref": "#/components/schemas/response_OfferingItem"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "semester": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "slot": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "week": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "response_AuthSessionSummary": {
         "properties": {
           "client_type": {
@@ -1640,6 +1663,9 @@
           "expires_at": {
             "format": "int64",
             "type": "integer"
+          },
+          "is_current": {
+            "type": "boolean"
           },
           "issued_at": {
             "format": "int64",
@@ -1655,12 +1681,64 @@
         },
         "type": "object"
       },
+      "response_CampusBuildings": {
+        "properties": {
+          "buildings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "campus": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "response_ClassInfo": {
         "properties": {
           "class_id": {
             "type": "string"
           },
           "semester": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_ClassroomItem": {
+        "properties": {
+          "building": {
+            "type": "string"
+          },
+          "campus": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "is_empty": {
+            "type": "boolean"
+          },
+          "is_queryable": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "offerings": {
+            "items": {
+              "$ref": "#/components/schemas/response_OfferingItem"
+            },
+            "type": "array"
+          },
+          "room_kind": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "room_kind_name": {
             "type": "string"
           }
         },
@@ -1826,6 +1904,56 @@
             "type": "integer"
           },
           "semester": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_EmptyClassroomResponse": {
+        "properties": {
+          "building": {
+            "type": "string"
+          },
+          "campus": {
+            "type": "string"
+          },
+          "list": {
+            "items": {
+              "$ref": "#/components/schemas/response_ClassroomItem"
+            },
+            "type": "array"
+          },
+          "occupied_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "period": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "period_name": {
+            "type": "string"
+          },
+          "semester": {
+            "type": "string"
+          },
+          "slot": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "week": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weekday": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weekday_name": {
             "type": "string"
           }
         },
@@ -2413,6 +2541,73 @@
         },
         "type": "object"
       },
+      "response_OfferingItem": {
+        "properties": {
+          "building": {
+            "type": "string"
+          },
+          "campus": {
+            "type": "string"
+          },
+          "class_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "classroom_name": {
+            "type": "string"
+          },
+          "course_name": {
+            "type": "string"
+          },
+          "course_name_norm": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "jwxt_p": {
+            "type": "boolean"
+          },
+          "period": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "period_name": {
+            "type": "string"
+          },
+          "semester": {
+            "type": "string"
+          },
+          "slot": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "teacher_text": {
+            "type": "string"
+          },
+          "teachers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "week_text": {
+            "type": "string"
+          },
+          "weekday": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "weekday_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "response_PointsTransactionResponse": {
         "properties": {
           "created_at": {
@@ -2647,6 +2842,46 @@
         },
         "type": "object"
       },
+      "response_ScheduleMetaResponse": {
+        "properties": {
+          "campuses": {
+            "items": {
+              "$ref": "#/components/schemas/response_CampusBuildings"
+            },
+            "type": "array"
+          },
+          "classroom_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "current_week": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "is_current": {
+            "type": "boolean"
+          },
+          "offering_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "queryable_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "semester": {
+            "type": "string"
+          },
+          "start_date": {
+            "type": "string"
+          },
+          "week_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "response_SearchClassResponse": {
         "properties": {
           "list": {
@@ -2734,10 +2969,58 @@
         },
         "type": "object"
       },
+      "response_SuggestResponse": {
+        "properties": {
+          "list": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "response_SystemOnlineStatResponse": {
         "properties": {
           "online_count": {
             "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TeacherLocationResponse": {
+        "properties": {
+          "list": {
+            "items": {
+              "$ref": "#/components/schemas/response_OfferingItem"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "semester": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "slot": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "teacher": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "week": {
+            "format": "int32",
             "type": "integer"
           }
         },
@@ -2768,6 +3051,16 @@
               "$ref": "#/components/schemas/response_AuthSessionSummary"
             },
             "type": "array"
+          },
+          "points": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pomodoro_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "session_count": {
             "format": "int32",
@@ -2869,6 +3162,16 @@
           },
           "phone": {
             "type": "string"
+          },
+          "points": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pomodoro_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "real_name": {
             "type": "string"
@@ -3403,6 +3706,794 @@
         "x-permission": "notification.category.manage"
       }
     },
+    "/api/v0/admin/config/": {
+      "post": {
+        "operationId": "post_api_v0_admin_config",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_CreateConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/models_SystemConfig"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "创建配置项",
+        "tags": [
+          "Config"
+        ],
+        "x-permission": "config.manage"
+      }
+    },
+    "/api/v0/admin/config/search": {
+      "get": {
+        "operationId": "get_api_v0_admin_config_search",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/models_SystemConfig"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "size": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "total": {
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "data",
+                        "total",
+                        "page",
+                        "size"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "搜索配置项",
+        "tags": [
+          "Config"
+        ],
+        "x-permission": "config.manage"
+      }
+    },
+    "/api/v0/admin/config/{key}": {
+      "delete": {
+        "operationId": "delete_api_v0_admin_config_key",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          },
+          {
+            "description": "配置键",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "type": "string"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "删除配置项",
+        "tags": [
+          "Config"
+        ],
+        "x-permission": "config.manage"
+      },
+      "put": {
+        "operationId": "put_api_v0_admin_config_key",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          },
+          {
+            "description": "配置键",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_UpdateConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "type": "string"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "更新配置项",
+        "tags": [
+          "Config"
+        ],
+        "x-permission": "config.manage"
+      }
+    },
+    "/api/v0/admin/contributions/stats-admin": {
+      "get": {
+        "operationId": "get_api_v0_admin_contributions_stats_admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_AdminContributionStatsResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "获取全站投稿统计",
+        "tags": [
+          "Contributions"
+        ],
+        "x-permission": "contribution.manage"
+      }
+    },
+    "/api/v0/admin/contributions/{id}/review": {
+      "post": {
+        "operationId": "post_api_v0_admin_contributions_id_review",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          },
+          {
+            "description": "投稿 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_ReviewContributionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "审核投稿",
+        "tags": [
+          "Contributions"
+        ],
+        "x-permission": "contribution.manage"
+      }
+    },
     "/api/v0/admin/coursetables": {
       "get": {
         "operationId": "get_api_v0_admin_coursetables",
@@ -3690,6 +4781,124 @@
         "summary": "管理员创建课表",
         "tags": [
           "AdminCourseTables"
+        ],
+        "x-permission": "coursetable.manage"
+      }
+    },
+    "/api/v0/admin/coursetables/reset/{id}": {
+      "post": {
+        "operationId": "post_api_v0_admin_coursetables_reset_id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "用户 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "type": "string"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "重置指定用户课表绑定次数",
+        "tags": [
+          "CourseTable"
         ],
         "x-permission": "coursetable.manage"
       }
@@ -5667,7 +6876,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/request_BatchGrantFeatureRequest"
+                "$ref": "#/components/schemas/request_GrantFeatureRequest"
               }
             }
           },
@@ -5924,6 +7133,532 @@
           "Features"
         ],
         "x-permission": "feature.manage"
+      }
+    },
+    "/api/v0/admin/heroes/": {
+      "post": {
+        "operationId": "post_api_v0_admin_heroes",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_CreateHeroRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/models_Hero"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "创建英雄",
+        "tags": [
+          "Heroes"
+        ],
+        "x-permission": "hero.manage"
+      }
+    },
+    "/api/v0/admin/heroes/search": {
+      "get": {
+        "operationId": "get_api_v0_admin_heroes_search",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "is_show",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/models_Hero"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "size": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "total": {
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "data",
+                        "total",
+                        "page",
+                        "size"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "搜索英雄",
+        "tags": [
+          "Heroes"
+        ],
+        "x-permission": "hero.manage"
+      }
+    },
+    "/api/v0/admin/heroes/{id}": {
+      "delete": {
+        "operationId": "delete_api_v0_admin_heroes_id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "英雄 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "type": "string"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "删除英雄",
+        "tags": [
+          "Heroes"
+        ],
+        "x-permission": "hero.manage"
+      },
+      "put": {
+        "operationId": "put_api_v0_admin_heroes_id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "英雄 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_UpdateHeroRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "type": "string"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "更新英雄",
+        "tags": [
+          "Heroes"
+        ],
+        "x-permission": "hero.manage"
       }
     },
     "/api/v0/admin/material-desc/{md5}": {
@@ -8465,6 +10200,135 @@
           "Organizations"
         ],
         "x-permission": "organization.manage"
+      }
+    },
+    "/api/v0/admin/points/grant": {
+      "post": {
+        "operationId": "post_api_v0_admin_points_grant",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_GrantPointsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "管理员手动增减积分",
+        "tags": [
+          "Points"
+        ],
+        "x-permission": "point.manage"
       }
     },
     "/api/v0/admin/questions": {
@@ -11073,6 +12937,609 @@
         "x-permission": "user.manage"
       }
     },
+    "/api/v0/admin/reviews/": {
+      "get": {
+        "operationId": "get_api_v0_admin_reviews",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "页码",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "每页数量",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "教师姓名",
+            "in": "query",
+            "name": "teacher_name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "审核状态",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/models_TeacherReview"
+                          },
+                          "type": "array"
+                        },
+                        "page": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "size": {
+                          "format": "int32",
+                          "type": "integer"
+                        },
+                        "total": {
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "data",
+                        "total",
+                        "page",
+                        "size"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "管理员查询评价列表",
+        "tags": [
+          "Reviews"
+        ],
+        "x-permission": "review.manage"
+      }
+    },
+    "/api/v0/admin/reviews/{id}": {
+      "delete": {
+        "operationId": "delete_api_v0_admin_reviews_id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "评价 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "删除评价",
+        "tags": [
+          "Reviews"
+        ],
+        "x-permission": "review.manage"
+      }
+    },
+    "/api/v0/admin/reviews/{id}/approve": {
+      "post": {
+        "operationId": "post_api_v0_admin_reviews_id_approve",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          },
+          {
+            "description": "评价 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "admin_note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "admin_note"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "审核通过评价",
+        "tags": [
+          "Reviews"
+        ],
+        "x-permission": "review.manage"
+      }
+    },
+    "/api/v0/admin/reviews/{id}/reject": {
+      "post": {
+        "operationId": "post_api_v0_admin_reviews_id_reject",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
+          },
+          {
+            "description": "评价 ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "admin_note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "admin_note"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "审核拒绝评价",
+        "tags": [
+          "Reviews"
+        ],
+        "x-permission": "review.manage"
+      }
+    },
     "/api/v0/admin/stats/countdowns/by-user": {
       "get": {
         "operationId": "get_api_v0_admin_stats_countdowns_by_user",
@@ -11643,6 +14110,458 @@
           "AdminStats"
         ],
         "x-permission": "statistic.manage"
+      }
+    },
+    "/api/v0/admin/store": {
+      "post": {
+        "operationId": "post_api_v0_admin_store",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "mimeType": {
+                    "description": "自定义 MIME 类型",
+                    "type": "string"
+                  },
+                  "tags": {
+                    "description": "JSON 字符串形式的标签，例如 `{\"module\":\"docs\"}`",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_UploadFileResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "上传文件",
+        "tags": [
+          "Storage"
+        ],
+        "x-permission": "s3.manage"
+      }
+    },
+    "/api/v0/admin/store/expired": {
+      "get": {
+        "operationId": "get_api_v0_admin_store_expired",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "items": {
+                        "$ref": "#/components/schemas/models_S3Resource"
+                      },
+                      "type": "array"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "获取过期文件列表",
+        "tags": [
+          "Storage"
+        ],
+        "x-permission": "s3.manage"
+      }
+    },
+    "/api/v0/admin/store/list": {
+      "get": {
+        "operationId": "get_api_v0_admin_store_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "items": {
+                        "$ref": "#/components/schemas/models_S3Data"
+                      },
+                      "type": "array"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "获取文件列表",
+        "tags": [
+          "Storage"
+        ],
+        "x-permission": "s3.manage"
+      }
+    },
+    "/api/v0/admin/store/{resource_id}": {
+      "delete": {
+        "operationId": "delete_api_v0_admin_store_resource_id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "资源 ID",
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "删除文件",
+        "tags": [
+          "Storage"
+        ],
+        "x-permission": "s3.manage"
       }
     },
     "/api/v0/admin/users/{id}": {
@@ -13830,408 +16749,7 @@
         "x-permission": "chat.study"
       }
     },
-    "/api/v0/config/": {
-      "post": {
-        "operationId": "post_api_v0_config",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/request_CreateConfigRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "$ref": "#/components/schemas/models_SystemConfig"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "创建配置项",
-        "tags": [
-          "Config"
-        ],
-        "x-permission": "config.manage"
-      }
-    },
-    "/api/v0/config/search": {
-      "get": {
-        "operationId": "get_api_v0_config_search",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "in": "query",
-            "name": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "size",
-            "required": false,
-            "schema": {
-              "default": 10,
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "properties": {
-                        "data": {
-                          "items": {
-                            "$ref": "#/components/schemas/models_SystemConfig"
-                          },
-                          "type": "array"
-                        },
-                        "page": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "size": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "total": {
-                          "format": "int64",
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "data",
-                        "total",
-                        "page",
-                        "size"
-                      ],
-                      "type": "object"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "搜索配置项",
-        "tags": [
-          "Config"
-        ],
-        "x-permission": "config.manage"
-      }
-    },
     "/api/v0/config/{key}": {
-      "delete": {
-        "operationId": "delete_api_v0_config_key",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          },
-          {
-            "description": "配置键",
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "type": "string"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "删除配置项",
-        "tags": [
-          "Config"
-        ],
-        "x-permission": "config.manage"
-      },
       "get": {
         "operationId": "get_api_v0_config_key",
         "parameters": [
@@ -14320,144 +16838,6 @@
         "tags": [
           "Config"
         ]
-      },
-      "put": {
-        "operationId": "put_api_v0_config_key",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          },
-          {
-            "description": "配置键",
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/request_UpdateConfigRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "type": "string"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "更新配置项",
-        "tags": [
-          "Config"
-        ],
-        "x-permission": "config.manage"
       }
     },
     "/api/v0/contributions/": {
@@ -14881,104 +17261,6 @@
         "x-permission": "contribution.get"
       }
     },
-    "/api/v0/contributions/stats-admin": {
-      "get": {
-        "operationId": "get_api_v0_contributions_stats_admin",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "$ref": "#/components/schemas/response_AdminContributionStatsResponse"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "获取全站投稿统计",
-        "tags": [
-          "Contributions"
-        ],
-        "x-permission": "contribution.manage"
-      }
-    },
     "/api/v0/contributions/{id}": {
       "get": {
         "operationId": "get_api_v0_contributions_id",
@@ -15095,155 +17377,6 @@
           "Contributions"
         ],
         "x-permission": "contribution.get"
-      }
-    },
-    "/api/v0/contributions/{id}/review": {
-      "post": {
-        "operationId": "post_api_v0_contributions_id_review",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          },
-          {
-            "description": "投稿 ID",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/request_ReviewContributionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "审核投稿",
-        "tags": [
-          "Contributions"
-        ],
-        "x-permission": "contribution.manage"
       }
     },
     "/api/v0/countdowns/": {
@@ -16282,124 +18415,6 @@
           "CourseTable"
         ],
         "x-permission": "coursetable.class.update.own"
-      }
-    },
-    "/api/v0/coursetable/reset/{id}": {
-      "post": {
-        "operationId": "post_api_v0_coursetable_reset_id",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "description": "用户 ID",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "type": "string"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "重置指定用户课表绑定次数",
-        "tags": [
-          "CourseTable"
-        ],
-        "x-permission": "coursetable.manage"
       }
     },
     "/api/v0/coursetable/schedule": {
@@ -17492,530 +19507,6 @@
         "tags": [
           "Heroes"
         ]
-      },
-      "post": {
-        "operationId": "post_api_v0_heroes",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/request_CreateHeroRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "$ref": "#/components/schemas/models_Hero"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "创建英雄",
-        "tags": [
-          "Heroes"
-        ],
-        "x-permission": "hero.manage"
-      }
-    },
-    "/api/v0/heroes/search": {
-      "get": {
-        "operationId": "get_api_v0_heroes_search",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "is_show",
-            "required": false,
-            "schema": {
-              "nullable": true,
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "size",
-            "required": false,
-            "schema": {
-              "default": 10,
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "properties": {
-                        "data": {
-                          "items": {
-                            "$ref": "#/components/schemas/models_Hero"
-                          },
-                          "type": "array"
-                        },
-                        "page": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "size": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "total": {
-                          "format": "int64",
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "data",
-                        "total",
-                        "page",
-                        "size"
-                      ],
-                      "type": "object"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "搜索英雄",
-        "tags": [
-          "Heroes"
-        ],
-        "x-permission": "hero.manage"
-      }
-    },
-    "/api/v0/heroes/{id}": {
-      "delete": {
-        "operationId": "delete_api_v0_heroes_id",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "description": "英雄 ID",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "type": "string"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "删除英雄",
-        "tags": [
-          "Heroes"
-        ],
-        "x-permission": "hero.manage"
-      },
-      "put": {
-        "operationId": "put_api_v0_heroes_id",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "description": "英雄 ID",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/request_UpdateHeroRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "type": "string"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "更新英雄",
-        "tags": [
-          "Heroes"
-        ],
-        "x-permission": "hero.manage"
       }
     },
     "/api/v0/material-categories/": {
@@ -19848,135 +21339,6 @@
         "x-permission": "point.get"
       }
     },
-    "/api/v0/points/grant": {
-      "post": {
-        "operationId": "post_api_v0_points_grant",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/request_GrantPointsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "管理员手动增减积分",
-        "tags": [
-          "Points"
-        ],
-        "x-permission": "point.manage"
-      }
-    },
     "/api/v0/points/spend": {
       "post": {
         "operationId": "post_api_v0_points_spend",
@@ -21176,167 +22538,6 @@
       }
     },
     "/api/v0/reviews/": {
-      "get": {
-        "operationId": "get_api_v0_reviews",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "description": "页码",
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "每页数量",
-            "in": "query",
-            "name": "size",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "教师姓名",
-            "in": "query",
-            "name": "teacher_name",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "审核状态",
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "properties": {
-                        "data": {
-                          "items": {
-                            "$ref": "#/components/schemas/models_TeacherReview"
-                          },
-                          "type": "array"
-                        },
-                        "page": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "size": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "total": {
-                          "format": "int64",
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "data",
-                        "total",
-                        "page",
-                        "size"
-                      ],
-                      "type": "object"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "管理员查询评价列表",
-        "tags": [
-          "Reviews"
-        ],
-        "x-permission": "review.manage"
-      },
       "post": {
         "operationId": "post_api_v0_reviews",
         "parameters": [
@@ -21736,20 +22937,78 @@
         "x-permission": "review.get.self"
       }
     },
-    "/api/v0/reviews/{id}": {
-      "delete": {
-        "operationId": "delete_api_v0_reviews_id",
+    "/api/v0/schedule/audit-courses": {
+      "get": {
+        "operationId": "get_api_v0_schedule_audit_courses",
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
           },
           {
-            "description": "评价 ID",
-            "in": "path",
-            "name": "id",
+            "in": "query",
+            "name": "semester",
             "required": true,
             "schema": {
-              "format": "int64",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "week",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slot",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campus",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "building",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
               "type": "integer"
             }
           }
@@ -21765,15 +23024,7 @@
                       "type": "string"
                     },
                     "Result": {
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/response_AuditCourseResponse"
                     },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
@@ -21829,16 +23080,6 @@
             },
             "description": "错误响应"
           },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -21855,52 +23096,46 @@
             "BearerAuth": []
           }
         ],
-        "summary": "删除评价",
+        "summary": "蹭课查询",
         "tags": [
-          "Reviews"
+          "ScheduleIndex"
         ],
-        "x-permission": "review.manage"
+        "x-permission": "schedule.auditcourse"
       }
     },
-    "/api/v0/reviews/{id}/approve": {
-      "post": {
-        "operationId": "post_api_v0_reviews_id_approve",
+    "/api/v0/schedule/courses/suggest": {
+      "get": {
+        "operationId": "get_api_v0_schedule_courses_suggest",
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
           },
           {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          },
-          {
-            "description": "评价 ID",
-            "in": "path",
-            "name": "id",
+            "in": "query",
+            "name": "semester",
             "required": true,
             "schema": {
-              "format": "int64",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
               "type": "integer"
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "admin_note": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "admin_note"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -21912,15 +23147,7 @@
                       "type": "string"
                     },
                     "Result": {
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/response_SuggestResponse"
                     },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
@@ -21976,26 +23203,6 @@
             },
             "description": "错误响应"
           },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -22012,52 +23219,65 @@
             "BearerAuth": []
           }
         ],
-        "summary": "审核通过评价",
+        "summary": "课程名联想",
         "tags": [
-          "Reviews"
+          "ScheduleIndex"
         ],
-        "x-permission": "review.manage"
+        "x-permission": "schedule.auditcourse"
       }
     },
-    "/api/v0/reviews/{id}/reject": {
-      "post": {
-        "operationId": "post_api_v0_reviews_id_reject",
+    "/api/v0/schedule/empty-classrooms": {
+      "get": {
+        "operationId": "get_api_v0_schedule_empty_classrooms",
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
           },
           {
-            "$ref": "#/components/parameters/XIdempotencyKey"
-          },
-          {
-            "description": "评价 ID",
-            "in": "path",
-            "name": "id",
+            "in": "query",
+            "name": "semester",
             "required": true,
             "schema": {
-              "format": "int64",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "week",
+            "required": false,
+            "schema": {
+              "format": "int32",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "maximum": 35,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campus",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "building",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "admin_note": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "admin_note"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -22069,15 +23289,7 @@
                       "type": "string"
                     },
                     "Result": {
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/response_EmptyClassroomResponse"
                     },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
@@ -22133,7 +23345,83 @@
             },
             "description": "错误响应"
           },
-          "404": {
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "查询空教室",
+        "tags": [
+          "ScheduleIndex"
+        ],
+        "x-permission": "schedule.emptyclassroom"
+      }
+    },
+    "/api/v0/schedule/meta": {
+      "get": {
+        "operationId": "get_api_v0_schedule_meta",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "semester",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_ScheduleMetaResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -22143,7 +23431,17 @@
             },
             "description": "错误响应"
           },
-          "409": {
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -22169,11 +23467,284 @@
             "BearerAuth": []
           }
         ],
-        "summary": "审核拒绝评价",
+        "summary": "课表索引元数据",
         "tags": [
-          "Reviews"
+          "ScheduleIndex"
         ],
-        "x-permission": "review.manage"
+        "x-permission": "schedule.emptyclassroom,schedule.teacherlocation,schedule.auditcourse"
+      }
+    },
+    "/api/v0/schedule/teacher-locations": {
+      "get": {
+        "operationId": "get_api_v0_schedule_teacher_locations",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "semester",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "teacher",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "week",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slot",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_TeacherLocationResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "查询老师在哪",
+        "tags": [
+          "ScheduleIndex"
+        ],
+        "x-permission": "schedule.teacherlocation"
+      }
+    },
+    "/api/v0/schedule/teachers/suggest": {
+      "get": {
+        "operationId": "get_api_v0_schedule_teachers_suggest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "semester",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_SuggestResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "教师名联想",
+        "tags": [
+          "ScheduleIndex"
+        ],
+        "x-permission": "schedule.teacherlocation"
       }
     },
     "/api/v0/stat/project/{project_id}/online": {
@@ -22390,458 +23961,6 @@
           "Stats"
         ],
         "x-permission": "statistic.get"
-      }
-    },
-    "/api/v0/store": {
-      "post": {
-        "operationId": "post_api_v0_store",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "properties": {
-                  "file": {
-                    "format": "binary",
-                    "type": "string"
-                  },
-                  "mimeType": {
-                    "description": "自定义 MIME 类型",
-                    "type": "string"
-                  },
-                  "tags": {
-                    "description": "JSON 字符串形式的标签，例如 `{\"module\":\"docs\"}`",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "$ref": "#/components/schemas/response_UploadFileResponse"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "上传文件",
-        "tags": [
-          "Storage"
-        ],
-        "x-permission": "s3.manage"
-      }
-    },
-    "/api/v0/store/expired": {
-      "get": {
-        "operationId": "get_api_v0_store_expired",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "items": {
-                        "$ref": "#/components/schemas/models_S3Resource"
-                      },
-                      "type": "array"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "获取过期文件列表",
-        "tags": [
-          "Storage"
-        ],
-        "x-permission": "s3.manage"
-      }
-    },
-    "/api/v0/store/list": {
-      "get": {
-        "operationId": "get_api_v0_store_list",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "items": {
-                        "$ref": "#/components/schemas/models_S3Data"
-                      },
-                      "type": "array"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "获取文件列表",
-        "tags": [
-          "Storage"
-        ],
-        "x-permission": "s3.manage"
-      }
-    },
-    "/api/v0/store/{resource_id}": {
-      "delete": {
-        "operationId": "delete_api_v0_store_resource_id",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/XRequestID"
-          },
-          {
-            "description": "资源 ID",
-            "in": "path",
-            "name": "resource_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "RequestId": {
-                      "description": "请求唯一标识",
-                      "type": "string"
-                    },
-                    "Result": {
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ],
-                      "type": "object"
-                    },
-                    "StatusCode": {
-                      "description": "业务状态码，成功固定为 0",
-                      "example": 0,
-                      "format": "int32",
-                      "type": "integer"
-                    },
-                    "StatusMessage": {
-                      "description": "业务状态说明",
-                      "example": "Success",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "StatusCode",
-                    "StatusMessage",
-                    "RequestId",
-                    "Result"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "成功响应"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "错误响应"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "删除文件",
-        "tags": [
-          "Storage"
-        ],
-        "x-permission": "s3.manage"
       }
     },
     "/api/v0/store/{resource_id}/stream": {
@@ -24615,7 +25734,7 @@
       "name": "Dictionary"
     },
     {
-      "description": "组织信息",
+      "description": "组织",
       "name": "Organizations"
     },
     {

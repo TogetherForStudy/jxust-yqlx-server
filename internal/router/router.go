@@ -50,6 +50,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	pointsService := services.NewPointsService(db)
 	reviewService := services.NewReviewService(db, pointsService)
 	courseTableService := services.NewCourseTableService(db)
+	scheduleIndexService := services.NewScheduleIndexService(db)
 	failRateService := services.NewFailRateService(db)
 	heroService := services.NewHeroService(db)
 	configService := services.NewConfigService(db)
@@ -75,6 +76,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	authHandler := handlers.NewAuthHandler(authService, rbacService)
 	reviewHandler := handlers.NewReviewHandler(reviewService)
 	courseTableHandler := handlers.NewCourseTableHandler(courseTableService)
+	scheduleIndexHandler := handlers.NewScheduleIndexHandler(scheduleIndexService)
 	failRateHandler := handlers.NewFailRateHandler(failRateService)
 	heroHandler := handlers.NewHeroHandler(heroService)
 	configHandler := handlers.NewConfigHandler(configService)
@@ -220,6 +222,20 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 				courseTable.PUT("/class", middleware.RequirePermission(rbacService, constant.PermissionCourseTableClassUpdate), courseTableHandler.UpdateUserClass) // 更新用户班级
 				courseTable.PUT("/", middleware.RequirePermission(rbacService, constant.PermissionCourseTableUpdate), courseTableHandler.EditCourseCell)            // 编辑个人课表的单个格子
 				courseTable.DELETE("/schedule", middleware.RequirePermission(rbacService, constant.PermissionCourseTableUpdate), courseTableHandler.ResetSchedule)  // 重置个人课表
+			}
+
+			schedule := authorized.Group("/schedule")
+			{
+				schedule.GET("/empty-classrooms", middleware.RequirePermission(rbacService, constant.PermissionScheduleEmptyClassroom), scheduleIndexHandler.EmptyClassrooms)
+				schedule.GET("/teacher-locations", middleware.RequirePermission(rbacService, constant.PermissionScheduleTeacherLocation), scheduleIndexHandler.TeacherLocations)
+				schedule.GET("/audit-courses", middleware.RequirePermission(rbacService, constant.PermissionScheduleAuditCourse), scheduleIndexHandler.AuditCourses)
+				schedule.GET("/teachers/suggest", middleware.RequirePermission(rbacService, constant.PermissionScheduleTeacherLocation), scheduleIndexHandler.SuggestTeachers)
+				schedule.GET("/courses/suggest", middleware.RequirePermission(rbacService, constant.PermissionScheduleAuditCourse), scheduleIndexHandler.SuggestCourses)
+				schedule.GET("/meta", middleware.RequirePermission(rbacService,
+					constant.PermissionScheduleEmptyClassroom,
+					constant.PermissionScheduleTeacherLocation,
+					constant.PermissionScheduleAuditCourse,
+				), scheduleIndexHandler.Meta)
 			}
 
 			// 挂科率（需认证）
