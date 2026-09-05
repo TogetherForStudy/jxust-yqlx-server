@@ -15,6 +15,9 @@ INSERT IGNORE INTO `permissions` (`permission_tag`, `name`, `description`, `crea
 ('review.create', '发布点评', '', NOW(), NOW()),
 ('coursetable.get', '查看课表', '', NOW(), NOW()),
 ('coursetable.manage', '课表管理', '', NOW(), NOW()),
+('schedule.emptyclassroom', '空教室查询', '', NOW(), NOW()),
+('schedule.teacherlocation', '老师在哪', '', NOW(), NOW()),
+('schedule.auditcourse', '蹭课查询', '', NOW(), NOW()),
 ('pomodoro', '番茄钟', '', NOW(), NOW()),
 ('dictionary', '每日一词', '', NOW(), NOW()),
 ('statistic.get', '统计查看', '', NOW(), NOW()),
@@ -26,6 +29,12 @@ INSERT IGNORE INTO `permissions` (`permission_tag`, `name`, `description`, `crea
 ('question.project.manage', '题库项目管理', '', NOW(), NOW()),
 ('question.manage', '题目管理', '', NOW(), NOW());
 
+-- 旧的 schedule.query 已拆成三个独立权限
+DELETE FROM `role_permissions` WHERE `permission_id` IN (
+    SELECT `id` FROM `permissions` WHERE `permission_tag` = 'schedule.query'
+);
+DELETE FROM `permissions` WHERE `permission_tag` = 'schedule.query';
+
 -- 绑定基础用户权限
 INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`)
 SELECT 
@@ -34,7 +43,7 @@ SELECT
     NOW() as created_at,
     NOW() as updated_at
 FROM `permissions`
-WHERE `permission_tag` IN ('user.get', 'user.update', 'review.create', 'coursetable.get', 'pomodoro', 'dictionary', 'statistic.get', 'organization.get');
+WHERE `permission_tag` IN ('user.get', 'user.update', 'review.create', 'coursetable.get', 'schedule.emptyclassroom', 'schedule.teacherlocation', 'schedule.auditcourse', 'pomodoro', 'dictionary', 'statistic.get', 'organization.get');
 
 -- 验证初始化结果
 SELECT 'RBAC初始化完成' as status;

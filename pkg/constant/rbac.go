@@ -21,6 +21,9 @@ const (
 	PermissionCourseTableClassUpdate    = "coursetable.class.update.own" // basic_user
 	PermissionCourseTableClassUpdateAll = "coursetable.class.update.all" // active_user
 	PermissionCourseTableUpdate         = "coursetable.update"           // basic_user
+	PermissionScheduleEmptyClassroom    = "schedule.emptyclassroom"      // basic_user 空教室
+	PermissionScheduleTeacherLocation   = "schedule.teacherlocation"     // basic_user 老师在哪
+	PermissionScheduleAuditCourse       = "schedule.auditcourse"         // basic_user 蹭课查询
 	PermissionFailRate                  = "failrate"                     // basic_user
 	PermissionPointGet                  = "point.get"                    // basic_user
 	PermissionPointSpend                = "point.spend"                  // basic_user

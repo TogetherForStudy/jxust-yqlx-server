@@ -1,63 +1,55 @@
+# 本地开发依赖（应用在宿主机跑：go run cmd/apiserver/main.go）
+#
+# 启动：docker compose up -d
+# 停止：docker compose down          # 保留数据卷
+# 清空：docker compose down -v       # 删除数据卷
+#
+# MySQL 映射到宿主机 3307：本机 3306 常被 SSH 隧道占用（连正式库）。
+# 对应 .env：DB_HOST=localhost  DB_PORT=3307  DB_USERNAME=root  DB_PASSWORD=root  DB_NAME=gojxust
+# Redis 对应 .env：REDIS_HOST=localhost  REDIS_PORT=6379
+#
+# 表结构由应用 GORM AutoMigrate 创建；RBAC 种子数据靠 INIT_RBAC=true。
+
+name: gojxust
+
 services:
-  # MySQL
   mysql:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: gojxust-mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_DATABASE: gojxust
-      MYSQL_USER: gojxust
-      MYSQL_PASSWORD: gojxustpassword
+    restart: unless-stopped
     ports:
-      - "3306:3306"
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: gojxust
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
-    command: --default-authentication-plugin=mysql_native_password
-    networks:
-      - gojxust-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
 
-  # Redis
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: gojxust-redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
-    networks:
-      - gojxust-network
-
-  # GoJXUST API Server
-  app:
-    build:
-      context: .
-      dockerfile: cmd/apiserver/Dockerfile
-    container_name: gojxust-app
-    environment:
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_USERNAME: gojxust
-      DB_PASSWORD: gojxustpassword
-      DB_NAME: gojxust
-      JWT_SECRET: your_jwt_secret_key_here
-      SERVER_PORT: 8080
-      WECHAT_APP_ID: your_wechat_app_id
-      WECHAT_APP_SECRET: your_wechat_app_secret
-      GIN_MODE: release
-    ports:
-      - "8080:8080"
-    depends_on:
-      - mysql
-      - redis
-    networks:
-      - gojxust-network
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   mysql_data:
   redis_data:
-
-networks:
-  gojxust-network:
-    driver: bridge

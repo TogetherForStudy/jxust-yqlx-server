@@ -526,10 +526,10 @@ func withDescription(value string) operationOption {
 	return func(op *operation) { op.Description = value }
 }
 
-func withSecurity(permission string) operationOption {
+func withSecurity(permissions ...string) operationOption {
 	return func(op *operation) {
 		op.Security = true
-		op.Permission = permission
+		op.Permission = strings.Join(permissions, ",")
 	}
 }
 
@@ -1292,6 +1292,40 @@ func buildOperations() []operation {
 			withSecurity(constant.PermissionCourseTableManage),
 			withParams(pathIntParam("id", "课表 ID")),
 			withEnvelopeResponse(stringSchema()),
+		),
+		op("GET", "/api/v0/schedule/empty-classrooms", "ScheduleIndex", "查询空教室",
+			withSecurity(constant.PermissionScheduleEmptyClassroom),
+			withQueryType[req.EmptyClassroomRequest](),
+			withEnvelopeType[resp.EmptyClassroomResponse](),
+		),
+		op("GET", "/api/v0/schedule/teacher-locations", "ScheduleIndex", "查询老师在哪",
+			withSecurity(constant.PermissionScheduleTeacherLocation),
+			withQueryType[req.TeacherLocationRequest](),
+			withEnvelopeType[resp.TeacherLocationResponse](),
+		),
+		op("GET", "/api/v0/schedule/audit-courses", "ScheduleIndex", "蹭课查询",
+			withSecurity(constant.PermissionScheduleAuditCourse),
+			withQueryType[req.AuditCourseRequest](),
+			withEnvelopeType[resp.AuditCourseResponse](),
+		),
+		op("GET", "/api/v0/schedule/teachers/suggest", "ScheduleIndex", "教师名联想",
+			withSecurity(constant.PermissionScheduleTeacherLocation),
+			withQueryType[req.ScheduleSuggestRequest](),
+			withEnvelopeType[resp.SuggestResponse](),
+		),
+		op("GET", "/api/v0/schedule/courses/suggest", "ScheduleIndex", "课程名联想",
+			withSecurity(constant.PermissionScheduleAuditCourse),
+			withQueryType[req.ScheduleSuggestRequest](),
+			withEnvelopeType[resp.SuggestResponse](),
+		),
+		op("GET", "/api/v0/schedule/meta", "ScheduleIndex", "课表索引元数据",
+			withSecurity(
+				constant.PermissionScheduleEmptyClassroom,
+				constant.PermissionScheduleTeacherLocation,
+				constant.PermissionScheduleAuditCourse,
+			),
+			withQueryType[req.ScheduleMetaRequest](),
+			withEnvelopeType[resp.ScheduleMetaResponse](),
 		),
 		op("GET", "/api/v0/failrate/search", "FailRate", "搜索挂科率",
 			withSecurity(constant.PermissionFailRate),
