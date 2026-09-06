@@ -182,7 +182,7 @@ type NotificationCategory struct {
 type Notification struct {
 	ID            uint                      `json:"id" gorm:"type:int unsigned;primaryKey;comment:通知ID"`
 	Title         string                    `json:"title" gorm:"type:varchar(200);not null;comment:通知标题"`
-	Content       string                    `json:"content" gorm:"type:text;comment:详细内容"`
+	Content       string                    `json:"content" gorm:"type:mediumtext;comment:Markdown 正文"`
 	PublisherID   uint                      `json:"publisher_id" gorm:"not null;index:idx_publisher;comment:发布者ID(审核者ID)"`
 	PublisherType NotificationPublisherType `json:"publisher_type" gorm:"type:tinyint;default:1;comment:发布者类型：1=运营，2=用户投稿"`
 	ContributorID *uint                     `json:"contributor_id" gorm:"index:idx_contributor;comment:投稿者ID(用户投稿时)"`

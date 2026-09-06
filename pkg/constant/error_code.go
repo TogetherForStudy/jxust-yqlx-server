@@ -118,6 +118,10 @@ const (
 	NotificationAlreadyPinned       ResCode = 26009
 	NotificationNotPinned           ResCode = 26010
 	CategoryNotFound                ResCode = 26011
+	NotificationContentTooLong      ResCode = 26012
+	NotificationContentHTML         ResCode = 26013
+	NotificationImageURIInvalid     ResCode = 26014
+	NotificationTooManyImages       ResCode = 26015
 )
 
 // 27xxx: 积分相关
@@ -178,6 +182,13 @@ const (
 	StoreFileURLFailed         ResCode = 35008
 	StoreFileNotFound          ResCode = 35009
 	StoreFileStreamFailed      ResCode = 35010
+	StoreImageTypeNotAllowed   ResCode = 35011
+	StoreImageTooLarge         ResCode = 35012
+	StoreImageDirUnavailable   ResCode = 35013
+	ImageNotFound              ResCode = 35014
+	ImageSignSecretMissing     ResCode = 35015
+	ImageSignInvalid           ResCode = 35016
+	ImageSignURIInvalid        ResCode = 35017
 )
 
 // 36xxx: 用户活跃度相关
@@ -269,6 +280,10 @@ var ErrorMetaMap = map[ResCode]ErrorMeta{
 	NotificationAlreadyPinned:           {HTTPStatus: http.StatusConflict, Message: "通知已经置顶"},
 	NotificationNotPinned:               {HTTPStatus: http.StatusConflict, Message: "通知未置顶"},
 	CategoryNotFound:                    {HTTPStatus: http.StatusNotFound, Message: "分类不存在"},
+	NotificationContentTooLong:          {HTTPStatus: http.StatusBadRequest, Message: "正文超过 5 万字"},
+	NotificationContentHTML:             {HTTPStatus: http.StatusBadRequest, Message: "正文不支持原始 HTML"},
+	NotificationImageURIInvalid:         {HTTPStatus: http.StatusBadRequest, Message: "正文图片必须是本地 /images/{hash}.ext 路径"},
+	NotificationTooManyImages:           {HTTPStatus: http.StatusBadRequest, Message: "单篇最多 20 张图片"},
 	PointsInsufficient:                  {HTTPStatus: http.StatusConflict, Message: "积分不足"},
 	QuestionNotFound:                    {HTTPStatus: http.StatusNotFound, Message: "题目不存在"},
 	QuestionDisabled:                    {HTTPStatus: http.StatusConflict, Message: "题目已禁用"},
@@ -293,6 +308,13 @@ var ErrorMetaMap = map[ResCode]ErrorMeta{
 	StoreFileURLFailed:                  {HTTPStatus: http.StatusInternalServerError, Message: "生成文件链接失败"},
 	StoreFileNotFound:                   {HTTPStatus: http.StatusNotFound, Message: "文件不存在"},
 	StoreFileStreamFailed:               {HTTPStatus: http.StatusInternalServerError, Message: "文件流传输失败"},
+	StoreImageTypeNotAllowed:            {HTTPStatus: http.StatusBadRequest, Message: "仅支持 jpeg/png/webp/gif 图片"},
+	StoreImageTooLarge:                  {HTTPStatus: http.StatusBadRequest, Message: "图片超过大小限制"},
+	StoreImageDirUnavailable:            {HTTPStatus: http.StatusInternalServerError, Message: "图片存储目录不可用"},
+	ImageNotFound:                       {HTTPStatus: http.StatusNotFound, Message: "图片不存在"},
+	ImageSignSecretMissing:              {HTTPStatus: http.StatusInternalServerError, Message: "本地图片签名密钥未配置"},
+	ImageSignInvalid:                    {HTTPStatus: http.StatusForbidden, Message: "图片签名无效或已过期"},
+	ImageSignURIInvalid:                 {HTTPStatus: http.StatusBadRequest, Message: "只能签发 /images/ 下的本地图片路径"},
 	UserActivityQueryFailed:             {HTTPStatus: http.StatusInternalServerError, Message: "查询登录天数失败"},
 	OrganizationNotFound:                {HTTPStatus: http.StatusNotFound, Message: "组织不存在"},
 	ScheduleIndexNotBuilt:               {HTTPStatus: http.StatusNotFound, Message: "该学期尚未建立课表索引"},

@@ -4,6 +4,11 @@ const (
 	ScheduleMaxWeek = 20
 	ScheduleMaxSlot = 35
 
+	// ScheduleListDefaultPageSize / ScheduleListMaxPageSize 用于老师课表、蹭课课表这类
+	// 需要一次拉回整张表的查询。全局分页上限仍是 100，这里单独放宽。
+	ScheduleListDefaultPageSize = 100
+	ScheduleListMaxPageSize     = 500
+
 	// ConfigKeySemesters 学期日历，存在 system_configs，与小程序学期选择同源。
 	ConfigKeySemesters = "semesters"
 )

@@ -1,14 +1,8 @@
-# 本地开发依赖（应用在宿主机跑：go run cmd/apiserver/main.go）
+# 本地开发依赖（应用在宿主机跑）
 #
 # 启动：docker compose up -d
-# 停止：docker compose down          # 保留数据卷
-# 清空：docker compose down -v       # 删除数据卷
-#
-# MySQL 映射到宿主机 3307：本机 3306 常被 SSH 隧道占用（连正式库）。
-# 对应 .env：DB_HOST=localhost  DB_PORT=3307  DB_USERNAME=root  DB_PASSWORD=root  DB_NAME=gojxust
-# Redis 对应 .env：REDIS_HOST=localhost  REDIS_PORT=6379
-#
-# 表结构由应用 GORM AutoMigrate 创建；RBAC 种子数据靠 INIT_RBAC=true。
+# 停止：docker compose down
+# 清空：docker compose down -v
 
 name: gojxust
 
@@ -18,7 +12,7 @@ services:
     container_name: gojxust-mysql
     restart: unless-stopped
     ports:
-      - "3307:3306"
+      - "3306:3306"
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: gojxust

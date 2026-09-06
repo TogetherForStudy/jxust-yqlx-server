@@ -411,7 +411,7 @@ Authorization: Bearer {{normalToken}}
 GET {{baseUrl}}/api/v0/user/login-days
 Authorization: Bearer {{normalToken}}
 
-### 12.3 获取 OSS Token
+### 12.3 获取 OSS Token（又拍云 _upt）
 POST {{baseUrl}}/api/v0/oss/token
 Authorization: Bearer {{normalToken}}
 Content-Type: application/json
@@ -420,6 +420,36 @@ Content-Type: application/json
   "uri": "/uploads/avatar.png",
   "expire_seconds": 3600
 }
+
+### 12.3b 签发本地图片 _ims
+POST {{baseUrl}}/api/v0/images/sign
+Authorization: Bearer {{normalToken}}
+Content-Type: application/json
+
+{
+  "uri": "/images/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg",
+  "expire_seconds": 600
+}
+
+### 12.4 运营/管理员上传本地图片
+POST {{baseUrl}}/api/v0/admin/images
+Authorization: Bearer {{adminToken}}
+Content-Type: multipart/form-data; boundary=----ImageBoundary
+
+------ImageBoundary
+Content-Disposition: form-data; name="note"
+
+首页 banner
+------ImageBoundary
+Content-Disposition: form-data; name="file"; filename="demo.jpg"
+Content-Type: image/jpeg
+
+< ./demo.jpg
+------ImageBoundary--
+
+### 12.5 图片列表
+GET {{baseUrl}}/api/v0/admin/images?page=1&size=20
+Authorization: Bearer {{adminToken}}
 
 ### ===========================================
 ### 13. 课程表全量接口

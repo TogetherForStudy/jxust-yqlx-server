@@ -17,6 +17,7 @@ require (
 	github.com/redis/go-redis/v9 v9.19.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/tencentcloud/tencentcloud-cls-sdk-go v1.0.14
+	github.com/yuin/goldmark v1.7.16
 	go.uber.org/zap v1.28.0
 	golang.org/x/crypto v0.51.0
 	gopkg.in/yaml.v3 v3.0.1
