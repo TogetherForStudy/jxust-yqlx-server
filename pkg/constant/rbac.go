@@ -14,6 +14,7 @@ const (
 	PermissionUserGet                   = "user.get"                     // basic_user
 	PermissionUserUpdate                = "user.update"                  // basic_user
 	PermissionOSSTokenGet               = "oss.token.get"                // basic_user
+	PermissionImageSign                 = "image.sign"                   // basic_user 本地图 _ims 签发
 	PermissionReviewCreate              = "review.create"                // basic_user
 	PermissionReviewGetSelf             = "review.get.self"              // basic_user
 	PermissionCourseTableGet            = "coursetable.get"              // basic_user
@@ -69,4 +70,5 @@ const (
 	PermissionMaterialManage             = "material.manage"
 	PermissionS3Manage                   = "s3.manage"
 	PermissionOrganizationManage         = "organization.manage"
+	PermissionImageUpload                = "image.upload" // operator + admin
 )

@@ -213,6 +213,10 @@ Content-Type: application/json
 | `26009` | `409` | `NotificationAlreadyPinned` | `通知已经置顶` |
 | `26010` | `409` | `NotificationNotPinned` | `通知未置顶` |
 | `26011` | `404` | `CategoryNotFound` | `分类不存在` |
+| `26012` | `400` | `NotificationContentTooLong` | `正文超过 5 万字` |
+| `26013` | `400` | `NotificationContentHTML` | `正文不支持原始 HTML` |
+| `26014` | `400` | `NotificationImageURIInvalid` | `正文图片必须是本地 /images/{hash}.ext 路径` |
+| `26015` | `400` | `NotificationTooManyImages` | `单篇最多 20 张图片` |
 
 ### 积分
 
@@ -282,6 +286,13 @@ Content-Type: application/json
 | `35008` | `500` | `StoreFileURLFailed` | `生成文件链接失败` |
 | `35009` | `404` | `StoreFileNotFound` | `文件不存在` |
 | `35010` | `500` | `StoreFileStreamFailed` | `文件流传输失败` |
+| `35011` | `400` | `StoreImageTypeNotAllowed` | `仅支持 jpeg/png/webp/gif 图片` |
+| `35012` | `400` | `StoreImageTooLarge` | `图片超过大小限制` |
+| `35013` | `500` | `StoreImageDirUnavailable` | `图片存储目录不可用` |
+| `35014` | `404` | `ImageNotFound` | `图片不存在` |
+| `35015` | `500` | `ImageSignSecretMissing` | `本地图片签名密钥未配置` |
+| `35016` | `403` | `ImageSignInvalid` | `图片签名无效或已过期` |
+| `35017` | `400` | `ImageSignURIInvalid` | `只能签发 /images/ 下的本地图片路径` |
 
 ### 用户活跃度
 

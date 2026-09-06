@@ -29,6 +29,11 @@ func NewNotificationService(db *gorm.DB, rbacService *RBACService) *Notification
 // CreateNotification 创建通知（管理员专用）
 func (s *NotificationService) CreateNotification(ctx context.Context, userID uint, req *request.CreateNotificationRequest) (*response.NotificationResponse, error) {
 
+	content, err := PrepareNotificationContent(req.Content)
+	if err != nil {
+		return nil, err
+	}
+
 	// 序列化分类
 	categoriesJSON, err := json.Marshal(req.Categories)
 	if err != nil {
@@ -38,7 +43,7 @@ func (s *NotificationService) CreateNotification(ctx context.Context, userID uin
 	// 创建通知
 	notification := models.Notification{
 		Title:         req.Title,
-		Content:       req.Content,
+		Content:       content,
 		PublisherID:   userID,
 		PublisherType: models.NotificationPublisherOperator,
 		Categories:    categoriesJSON,
@@ -81,7 +86,11 @@ func (s *NotificationService) UpdateNotification(ctx context.Context, notificati
 		updates["title"] = *req.Title
 	}
 	if req.Content != nil {
-		updates["content"] = *req.Content
+		content, err := PrepareNotificationContent(*req.Content)
+		if err != nil {
+			return nil, err
+		}
+		updates["content"] = content
 	}
 	if req.Categories != nil {
 		// 序列化分类
@@ -184,7 +193,7 @@ func (s *NotificationService) GetNotifications(ctx context.Context, req *request
 
 	// 分页查询，排序规则：置顶优先（按置顶时间倒序），然后非置顶按发布时间倒序
 	offset := (req.Page - 1) * req.Size
-	if err := query.Order("is_pinned DESC, pinned_at DESC, published_at DESC").
+	if err := query.Omit("Content").Order("is_pinned DESC, pinned_at DESC, published_at DESC").
 		Offset(offset).
 		Limit(req.Size).
 		Find(&notifications).Error; err != nil {
@@ -808,7 +817,7 @@ func (s *NotificationService) GetAdminNotifications(ctx context.Context, req *re
 
 	// 分页查询，排序规则：置顶优先（按置顶时间倒序），然后非置顶按发布时间倒序，最后按更新时间倒序
 	offset := (req.Page - 1) * req.Size
-	if err := query.Order("is_pinned DESC, pinned_at DESC, published_at DESC, updated_at DESC").
+	if err := query.Omit("Content").Order("is_pinned DESC, pinned_at DESC, published_at DESC, updated_at DESC").
 		Offset(offset).
 		Limit(req.Size).
 		Find(&notifications).Error; err != nil {

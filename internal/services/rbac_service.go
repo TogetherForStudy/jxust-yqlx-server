@@ -57,6 +57,7 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 		{PermissionTag: constant.PermissionUserGet, Name: "用户资料查看", Description: ""},
 		{PermissionTag: constant.PermissionUserUpdate, Name: "用户资料修改", Description: ""},
 		{PermissionTag: constant.PermissionOSSTokenGet, Name: "获取OSS Token", Description: ""},
+		{PermissionTag: constant.PermissionImageSign, Name: "签发本地图片签名", Description: "本地图 _ims 防盗链"},
 		{PermissionTag: constant.PermissionReviewCreate, Name: "发布点评", Description: ""},
 		{PermissionTag: constant.PermissionReviewGetSelf, Name: "查看本人点评", Description: ""},
 		{PermissionTag: constant.PermissionCourseTableGet, Name: "查看课表", Description: ""},
@@ -111,6 +112,7 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 		{PermissionTag: constant.PermissionMaterialManage, Name: "资料管理", Description: ""},
 		{PermissionTag: constant.PermissionS3Manage, Name: "S3管理", Description: ""},
 		{PermissionTag: constant.PermissionOrganizationManage, Name: "组织管理", Description: ""},
+		{PermissionTag: constant.PermissionImageUpload, Name: "图片上传", Description: "运营与管理员上传本地 CDN 图片"},
 	}
 
 	allPermissionTags := make([]string, 0, len(permissionSeeds))
@@ -124,6 +126,7 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 			constant.PermissionUserGet,
 			constant.PermissionUserUpdate,
 			constant.PermissionOSSTokenGet,
+			constant.PermissionImageSign,
 			constant.PermissionReviewCreate,
 			constant.PermissionReviewGetSelf,
 			constant.PermissionCourseTableGet,
@@ -169,6 +172,8 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 			constant.PermissionNotificationUpdate,
 			constant.PermissionNotificationApprove,
 			constant.PermissionNotificationSchedule,
+			constant.PermissionImageUpload,
+			constant.PermissionImageSign,
 		},
 		// 管理：拥有全部权限
 		constant.RoleTagAdmin: allPermissionTags,

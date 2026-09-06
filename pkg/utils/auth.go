@@ -170,3 +170,29 @@ func GetPagination(page, size int) *Pagination {
 		Offset: (page - 1) * size,
 	}
 }
+
+// GetPaginationWithLimit 按指定默认值和上限构造分页参数。
+// size 未传或非法时回落 defaultSize；超出 maxSize 时截断为 maxSize。
+func GetPaginationWithLimit(page, size, defaultSize, maxSize int) *Pagination {
+	if page <= 0 {
+		page = 1
+	}
+	if defaultSize <= 0 {
+		defaultSize = 10
+	}
+	if maxSize < defaultSize {
+		maxSize = defaultSize
+	}
+	if size <= 0 {
+		size = defaultSize
+	}
+	if size > maxSize {
+		size = maxSize
+	}
+
+	return &Pagination{
+		Page:   page,
+		Size:   size,
+		Offset: (page - 1) * size,
+	}
+}

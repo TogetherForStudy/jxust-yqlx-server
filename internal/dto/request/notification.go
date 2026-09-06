@@ -3,14 +3,14 @@ package request
 // CreateNotificationRequest 创建通知请求
 type CreateNotificationRequest struct {
 	Title      string `json:"title" binding:"required,max=200"`         // 通知标题
-	Content    string `json:"content" binding:"required"`               // 详细内容
+	Content    string `json:"content" binding:"required"`               // Markdown 正文
 	Categories []int  `json:"categories" binding:"required,min=1,dive"` // 分类ID数组
 }
 
 // UpdateNotificationRequest 更新通知请求
 type UpdateNotificationRequest struct {
 	Title      *string `json:"title" binding:"omitempty,max=200"`   // 通知标题
-	Content    *string `json:"content"`                             // 详细内容
+	Content    *string `json:"content"`                             // Markdown 正文
 	Categories *[]int  `json:"categories" binding:"omitempty,dive"` // 分类ID数组
 }
 

@@ -36,9 +36,15 @@ type Config struct {
 	WechatAppSecret    string        `yaml:"wechat_app_secret" env:"WECHAT_APP_SECRET" envDefault:""`
 	InitRbac           bool          `yaml:"init_rbac" env:"INIT_RBAC" envDefault:"false"`
 
-	// Upyun/CDN Token 防盗链配置
+	// Upyun/CDN Token 防盗链配置（旧又拍云签名仍走这组，切流期间不要改）
 	UpyunTokenSecret string `yaml:"upyun_token_secret" env:"UPYUN_TOKEN_SECRET" envDefault:""`
 	CdnBaseURL       string `yaml:"cdn_base_url" env:"CDN_BASE_URL" envDefault:""`
+
+	// 本地图片：磁盘目录 + 对外 URL。不设 ImageBaseURL 时用 Scheme://Host/images
+	ImageDir         string `yaml:"image_dir" env:"IMAGE_DIR" envDefault:"/opt/gojxust/images"`
+	ImageBaseURL     string `yaml:"image_base_url" env:"IMAGE_BASE_URL" envDefault:""`
+	ImageMaxBytes    int64  `yaml:"image_max_bytes" env:"IMAGE_MAX_BYTES" envDefault:"5242880"`
+	ImageSignSecret  string `yaml:"image_sign_secret" env:"IMAGE_SIGN_SECRET" envDefault:""`
 
 	// Tencent CLS 配置
 	ClsEnable    bool   `yaml:"cls_enable" env:"CLS_ENABLE" envDefault:"false"`

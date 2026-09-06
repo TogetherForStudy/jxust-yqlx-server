@@ -56,6 +56,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	configService := services.NewConfigService(db)
 	ossService := services.NewOSSService(cfg)
 	s3Service := services.NewS3Service(db, cfg)
+	imageService := services.NewImageService(db, cfg)
 	notificationService := services.NewNotificationService(db, rbacService)
 	contributionService := services.NewContributionService(db, pointsService)
 	countdownService := services.NewCountdownService(db)
@@ -82,6 +83,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	configHandler := handlers.NewConfigHandler(configService)
 	ossHandler := handlers.NewOSSHandler(ossService)
 	storeHandler := handlers.NewStoreHandler(s3Service)
+	imageHandler := handlers.NewImageHandler(imageService)
 	notificationHandler := handlers.NewNotificationHandler(notificationService)
 	contributionHandler := handlers.NewContributionHandler(contributionService)
 	pointsHandler := handlers.NewPointsHandler(pointsService)
@@ -105,6 +107,10 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			"message": "GoJxust API is running",
 		})
 	})
+
+	// OpenResty 切 /images/ 之前由进程兜底出图；切流后这段不会被打到。
+	r.GET("/images/*filepath", imageHandler.Serve)
+	r.HEAD("/images/*filepath", imageHandler.Serve)
 
 	// API路由组
 	api := r.Group("/api")
@@ -191,10 +197,15 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 				gpa.POST("/backup", middleware.RequirePermission(rbacService, constant.PermissionUserUpdate), middleware.IdempotencyRecommended(ca), gpaBackupHandler.CreateBackup)
 				gpa.DELETE("/backup/:id", middleware.RequirePermission(rbacService, constant.PermissionUserUpdate), gpaBackupHandler.DeleteBackup)
 			}
-			// OSS/CDN Token （需认证）
+			// OSS/CDN Token （需认证）——又拍云 _upt，切流期间保持
 			oss := authorized.Group("/oss")
 			{
 				oss.POST("/token", middleware.RequirePermission(rbacService, constant.PermissionOSSTokenGet), ossHandler.GetToken)
+			}
+			// 本地图 _ims 签发（与 /oss/token 分开）
+			imageSign := authorized.Group("/images")
+			{
+				imageSign.POST("/sign", middleware.RequirePermission(rbacService, constant.PermissionImageSign), imageHandler.Sign)
 			}
 			// 评价（需认证）
 			authReviews := authorized.Group("/reviews")
@@ -280,6 +291,17 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 				adminStore.DELETE("/:resource_id", storeHandler.DeleteFile)
 				adminStore.GET("/list", storeHandler.ListFiles)
 				adminStore.GET("/expired", storeHandler.ListExpiredFiles)
+			}
+
+			// 本地图片上传（运营 + 管理员）；读走 /images/，不经过此组
+			adminImages := authorized.Group("/admin/images")
+			adminImages.Use(middleware.RequirePermission(rbacService, constant.PermissionImageUpload))
+			{
+				adminImages.GET("", imageHandler.List)
+				adminImages.POST("", middleware.IdempotencyRecommended(ca), imageHandler.Upload)
+				adminImages.GET("/:id", imageHandler.Get)
+				adminImages.PUT("/:id", imageHandler.Update)
+				adminImages.DELETE("/:id", imageHandler.Delete)
 			}
 
 			// 积分（需认证）

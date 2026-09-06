@@ -778,6 +778,26 @@ func multipartUploadSchema() schemaBuilder {
 	}
 }
 
+func multipartImageUploadSchema() schemaBuilder {
+	return func(*generator) map[string]any {
+		return map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"file": map[string]any{
+					"type":        "string",
+					"format":      "binary",
+					"description": "图片文件，jpeg/png/webp/gif，默认最大 5MB",
+				},
+				"note": map[string]any{
+					"type":        "string",
+					"description": "备注，可选",
+				},
+			},
+			"required": []string{"file"},
+		}
+	}
+}
+
 func refSchema(name string) map[string]any {
 	return map[string]any{"$ref": "#/components/schemas/" + name}
 }
@@ -1175,6 +1195,42 @@ func buildOperations() []operation {
 			withSecurity(constant.PermissionOSSTokenGet),
 			withJSONBodyType[req.OSSGetTokenRequest](),
 			withEnvelopeType[resp.OSSGetTokenResponse](),
+		),
+		op("POST", "/api/v0/images/sign", "Storage", "签发本地图片 _ims 签名",
+			withSecurity(constant.PermissionImageSign),
+			withJSONBodyType[req.SignImageRequest](),
+			withEnvelopeType[resp.SignImageResponse](),
+		),
+		op("GET", "/api/v0/admin/images", "Storage", "图片列表",
+			withSecurity(constant.PermissionImageUpload),
+			withParams(
+				queryParam("q", false, stringSchema(), "按文件名/原始名/备注搜索"),
+				queryParam("page", false, int32Schema(), "页码"),
+				queryParam("size", false, int32Schema(), "每页数量"),
+			),
+			withEnvelopeResponse(pageSchema(typeSchema[resp.ImageResponse]())),
+		),
+		op("POST", "/api/v0/admin/images", "Storage", "运营/管理员上传本地图片",
+			withSecurity(constant.PermissionImageUpload),
+			withIdempotency(),
+			withRequestBodySchema("multipart/form-data", multipartImageUploadSchema()),
+			withEnvelopeType[resp.ImageResponse](),
+		),
+		op("GET", "/api/v0/admin/images/{id}", "Storage", "图片详情",
+			withSecurity(constant.PermissionImageUpload),
+			withParams(pathStringParam("id", "图片 ID")),
+			withEnvelopeType[resp.ImageResponse](),
+		),
+		op("PUT", "/api/v0/admin/images/{id}", "Storage", "更新图片备注或原始文件名",
+			withSecurity(constant.PermissionImageUpload),
+			withParams(pathStringParam("id", "图片 ID")),
+			withJSONBodyType[req.UpdateImageRequest](),
+			withEnvelopeType[resp.ImageResponse](),
+		),
+		op("DELETE", "/api/v0/admin/images/{id}", "Storage", "删除图片",
+			withSecurity(constant.PermissionImageUpload),
+			withParams(pathStringParam("id", "图片 ID")),
+			withEnvelopeResponse(stringSchema()),
 		),
 		op("POST", "/api/v0/reviews/", "Reviews", "创建教师评价",
 			withSecurity(constant.PermissionReviewCreate),

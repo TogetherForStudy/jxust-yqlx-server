@@ -21,6 +21,7 @@ INSERT INTO `permissions` (`permission_tag`, `name`, `description`, `created_at`
 ('user.get', '用户资料查看', '', NOW(), NOW()),
 ('user.update', '用户资料修改', '', NOW(), NOW()),
 ('oss.token.get', '获取OSS Token', '', NOW(), NOW()),
+('image.sign', '签发本地图片签名', '本地图 _ims 防盗链', NOW(), NOW()),
 ('review.create', '发布点评', '', NOW(), NOW()),
 ('review.get.self', '查看本人点评', '', NOW(), NOW()),
 ('coursetable.get', '查看课表', '', NOW(), NOW()),
@@ -74,7 +75,8 @@ INSERT INTO `permissions` (`permission_tag`, `name`, `description`, `created_at`
 ('user.manage', '用户管理', '', NOW(), NOW()),
 ('material.manage', '资料管理', '', NOW(), NOW()),
 ('organization.manage', '组织管理', '', NOW(), NOW()),
-('s3.manage', 'S3管理', '', NOW(), NOW())
+('s3.manage', 'S3管理', '', NOW(), NOW()),
+('image.upload', '图片上传', '运营与管理员上传本地 CDN 图片', NOW(), NOW())
 ON DUPLICATE KEY UPDATE 
     `name` = VALUES(`name`),
     `description` = VALUES(`description`),
@@ -100,7 +102,7 @@ SELECT
     NOW() as updated_at
 FROM `permissions`
 WHERE `permission_tag` IN (
-    'user.get', 'user.update', 'oss.token.get', 
+    'user.get', 'user.update', 'oss.token.get', 'image.sign', 
     'review.create', 'review.get.self',
     'coursetable.get', 'coursetable.class.search', 'coursetable.class.update.own', 'coursetable.update',
     'schedule.emptyclassroom', 'schedule.teacherlocation', 'schedule.auditcourse',
@@ -143,7 +145,9 @@ WHERE `permission_tag` IN (
     'schedule.teacherlocation',
     'contribution.manage',
     'notification.get.admin', 'notification.create', 'notification.publish',
-    'notification.update', 'notification.approve', 'notification.schedule'
+    'notification.update', 'notification.approve', 'notification.schedule',
+    'image.upload',
+    'image.sign'
 );
 
 -- 查看初始化结果

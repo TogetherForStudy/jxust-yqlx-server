@@ -128,7 +128,12 @@ func (s *ScheduleIndexService) TeacherLocations(ctx context.Context, req request
 		Where("JSON_CONTAINS(schedule_offerings.teachers, JSON_QUOTE(?))", teacher)
 	query = applyOfferingTimeFilter(query, week, req.Slot)
 
-	pagination := utils.GetPagination(req.Page, req.Size)
+	pagination := utils.GetPaginationWithLimit(
+		req.Page,
+		req.Size,
+		constant.ScheduleListDefaultPageSize,
+		constant.ScheduleListMaxPageSize,
+	)
 	items, total, err := s.pageOfferings(query, pagination)
 	if err != nil {
 		return nil, err
@@ -171,7 +176,12 @@ func (s *ScheduleIndexService) AuditCourses(ctx context.Context, req request.Aud
 		query = query.Where("classrooms.building = ?", building)
 	}
 
-	pagination := utils.GetPagination(req.Page, req.Size)
+	pagination := utils.GetPaginationWithLimit(
+		req.Page,
+		req.Size,
+		constant.ScheduleListDefaultPageSize,
+		constant.ScheduleListMaxPageSize,
+	)
 	items, total, err := s.pageOfferings(query, pagination)
 	if err != nil {
 		return nil, err

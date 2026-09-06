@@ -31,6 +31,11 @@ func NewContributionService(db *gorm.DB, pointsService *PointsService) *Contribu
 // CreateContribution 创建投稿
 func (s *ContributionService) CreateContribution(ctx context.Context, userID uint, req *request.CreateContributionRequest) error {
 
+	content, err := PrepareNotificationContent(req.Content)
+	if err != nil {
+		return err
+	}
+
 	// 序列化分类
 	categoriesJSON, err := json.Marshal(req.Categories)
 	if err != nil {
@@ -41,7 +46,7 @@ func (s *ContributionService) CreateContribution(ctx context.Context, userID uin
 	contribution := models.UserContribution{
 		UserID:     userID,
 		Title:      req.Title,
-		Content:    req.Content,
+		Content:    content,
 		Categories: categoriesJSON,
 		Status:     models.UserContributionStatusPending,
 	}
@@ -186,6 +191,10 @@ func (s *ContributionService) ReviewContribution(ctx context.Context, contributi
 				content = *req.Content
 			} else {
 				content = contribution.Content
+			}
+			content, err := PrepareNotificationContent(content)
+			if err != nil {
+				return err
 			}
 
 			notificationReq := &request.CreateNotificationRequest{
