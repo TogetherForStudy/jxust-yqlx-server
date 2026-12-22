@@ -42,6 +42,7 @@ const (
 	PermissionPomodoro            = "pomodoro"              // basic_user
 	PermissionDictionary          = "dictionary"            // basic_user
 	PermissionChatStudy           = "chat.study"            // basic_user
+	PermissionMCPToken            = "mcp.token"             // basic_user 签发/管理 MCP Token
 	PermissionOrganizationGet     = "organization.get"      // basic_user
 
 	PermissionReviewManage               = "review.manage"
@@ -51,6 +52,7 @@ const (
 	PermissionFailRateManage             = "failrate.manage"
 	PermissionStatisticManage            = "statistic.manage"
 	PermissionHeroManage                 = "hero.manage"
+	PermissionMealManage                 = "meal.manage"
 	PermissionConfigManage               = "config.manage"
 	PermissionPointManage                = "point.manage"
 	PermissionContributionManage         = "contribution.manage"    // operator

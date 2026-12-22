@@ -116,7 +116,7 @@ func (s *ScheduleIndexService) TeacherLocations(ctx context.Context, req request
 	if err := s.ensureIndex(ctx, semester); err != nil {
 		return nil, err
 	}
-	week, err := s.optionalWeek(ctx, semester, req.Week)
+	week, err := s.optionalWeek(req.Week)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +157,7 @@ func (s *ScheduleIndexService) AuditCourses(ctx context.Context, req request.Aud
 	if err := s.ensureIndex(ctx, semester); err != nil {
 		return nil, err
 	}
-	week, err := s.optionalWeek(ctx, semester, req.Week)
+	week, err := s.optionalWeek(req.Week)
 	if err != nil {
 		return nil, err
 	}
@@ -370,15 +370,13 @@ func (s *ScheduleIndexService) resolveWeek(ctx context.Context, semester string,
 	return current, nil
 }
 
-func (s *ScheduleIndexService) optionalWeek(ctx context.Context, semester string, week int) (int, error) {
+func (s *ScheduleIndexService) optionalWeek(week int) (int, error) {
 	if week == 0 {
 		return 0, nil
 	}
 	if week < 1 || week > constant.ScheduleMaxWeek {
 		return 0, apperr.New(constant.ScheduleIndexWeekInvalid)
 	}
-	_ = semester
-	_ = ctx
 	return week, nil
 }
 

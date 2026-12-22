@@ -1744,9 +1744,24 @@ class E2ETestClient:
             self._record("管理员删除课表", False, str(e))
             return False
 
+    def test_admin_list_bind_limit_records(self) -> bool:
+        try:
+            resp = self._get(
+                "/admin/users/bind-limit-records",
+                use_admin=True,
+                params={"page": 1, "page_size": 20},
+            )
+            result = self._extract_result(resp) if resp.status_code == 200 else {}
+            passed = resp.status_code == 200 and isinstance(result.get("data"), list)
+            self._record("管理员查询绑定超限账号", passed, f"status={resp.status_code}, total={result.get('total')}")
+            return passed
+        except Exception as e:
+            self._record("管理员查询绑定超限账号", False, str(e))
+            return False
+
     def test_admin_reset_coursetable_bind_count(self, user_id: int) -> bool:
         try:
-            resp = self._post_json(f"/admin/coursetables/reset/{user_id}", use_admin=True, json={})
+            resp = self._post_json(f"/admin/users/{user_id}/bind-count/reset", use_admin=True, json={})
             passed = resp.status_code == 200
             self._record("管理员重置课表绑定次数", passed, f"status={resp.status_code}, user_id={user_id}")
             return passed
@@ -2713,6 +2728,7 @@ class E2ETestClient:
                 self.test_admin_update_organization(organization_id)
                 self.test_admin_delete_organization(organization_id)
             self.test_admin_list_coursetables()
+            self.test_admin_list_bind_limit_records()
             if self.basic_user_id:
                 self.test_admin_reset_coursetable_bind_count(self.basic_user_id)
             coursetable_id = self.test_admin_create_coursetable()

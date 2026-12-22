@@ -50,7 +50,7 @@ func New() *App {
 	}
 
 	InitRedisCache(cfg)
-	InitProjectRedisData(db)
+	InitProjectRedisDataAsync(db)
 
 	taskScheduler := scheduler.NewScheduler(db)
 	if err := taskScheduler.Start(); err != nil {

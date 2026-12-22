@@ -178,6 +178,9 @@ func (h *ImageHandler) Serve(c *gin.Context) {
 			helper.HandleError(c, err)
 			return
 		}
+	} else if !h.service.AllowUnsignedServe() {
+		helper.HandleErrCode(c, constant.ImageSignSecretMissing)
+		return
 	}
 	full := filepath.Join(h.service.Dir(), filepath.FromSlash(rel))
 	info, err := os.Stat(full)

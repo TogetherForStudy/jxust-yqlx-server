@@ -2,6 +2,7 @@ package utils
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"strings"
 	"time"
@@ -50,6 +51,26 @@ func GenerateAccessToken(userID uint, secret string, role int8, ttl time.Duratio
 
 func GenerateRefreshToken(userID uint, secret string, ttl time.Duration, sid string) (string, *TokenClaims, error) {
 	return generateToken(userID, secret, 0, ttl, sid, constant.AuthTokenTypeRefresh)
+}
+
+const MCPKeyPrefix = "sk-yqlx-"
+
+// GenerateMCPApiKey 生成 sk- 风格的 API Key 及其 SHA256 哈希值与 TokenID
+func GenerateMCPApiKey() (plainKey string, keyHash string, tokenID string, err error) {
+	bytes := make([]byte, 24) // 24 bytes = 48 hex chars
+	if _, err := rand.Read(bytes); err != nil {
+		return "", "", "", err
+	}
+	tokenID = uuid.NewString()
+	plainKey = MCPKeyPrefix + hex.EncodeToString(bytes)
+	keyHash = HashMCPKey(plainKey)
+	return plainKey, keyHash, tokenID, nil
+}
+
+// HashMCPKey 计算 MCP Key 的 SHA256 哈希值
+func HashMCPKey(plainKey string) string {
+	hash := sha256.Sum256([]byte(strings.TrimSpace(plainKey)))
+	return hex.EncodeToString(hash[:])
 }
 
 func generateToken(userID uint, secret string, role int8, ttl time.Duration, sid, tokenType string) (string, *TokenClaims, error) {

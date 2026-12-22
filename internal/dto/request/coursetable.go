@@ -35,6 +35,12 @@ type AdminListCourseTablesRequest struct {
 	PageSize int    `form:"page_size" json:"page_size" binding:"min=1,max=100"`
 }
 
+type AdminListBindLimitRecordsRequest struct {
+	Keyword  string `form:"keyword" json:"keyword"`
+	Page     int    `form:"page" json:"page"`
+	PageSize int    `form:"page_size" json:"page_size" binding:"omitempty,min=1,max=100"`
+}
+
 type AdminCreateCourseTableRequest struct {
 	ClassID    string          `json:"class_id" binding:"required"`
 	Semester   string          `json:"semester" binding:"required"`

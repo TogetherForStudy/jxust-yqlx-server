@@ -13,9 +13,11 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/mcpctx"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 	"github.com/mark3labs/mcp-go/mcp"
+	mcpserver "github.com/mark3labs/mcp-go/server"
 
 	einoopenai "github.com/cloudwego/eino-ext/components/model/openai"
 	einomcp "github.com/cloudwego/eino-ext/components/tool/mcp"
@@ -87,6 +89,7 @@ type ChatService struct {
 	cfg             *config.Config
 	llm             einomodel.ToolCallingChatModel
 	checkPointStore compose.CheckPointStore
+	mcpServer       *mcpserver.MCPServer
 }
 
 func NewChatService(db *gorm.DB, cfg *config.Config) *ChatService {
@@ -96,6 +99,13 @@ func NewChatService(db *gorm.DB, cfg *config.Config) *ChatService {
 		httpClient:      &http.Client{Timeout: 30 * time.Second}, // todo: 全局 http client 可以考虑放到更上层统一管理
 		checkPointStore: newRedisCheckPointStore(),
 	}
+}
+
+func (s *ChatService) SetMCPServer(mcpServer *mcpserver.MCPServer) {
+	if s == nil {
+		return
+	}
+	s.mcpServer = mcpServer
 }
 
 // initRAGFlowMCP 初始化 RAGFlow MCP 客户端
@@ -538,28 +548,20 @@ func (s *ChatService) AppendMessages(ctx context.Context, userID, conversationID
 	return nil
 }
 
-func (s *ChatService) initYQLXMCP(ctx context.Context, userID uint, userToken string) (*client.Client, error) {
-	if userToken == "" {
-		return nil, fmt.Errorf("missing user token")
+func (s *ChatService) initYQLXMCP(ctx context.Context, userID uint) (*client.Client, error) {
+	if s.mcpServer == nil {
+		return nil, nil
 	}
 
-	yqlxMcpClient, err := client.NewStreamableHttpClient(fmt.Sprintf("%s://%s/api/mcp", s.cfg.Scheme, s.cfg.Host), // yqlx自身的 MCP 转发接口 //todo:使用github.com/mark3labs/mcp-go/mcp重构后直接走api调用，不过网络栈
-		transport.WithHTTPHeaders(
-			map[string]string{
-				"Authorization": fmt.Sprintf("Bearer %s", userToken),
-			}),
-		transport.WithHTTPTimeout(30*time.Second),
-		transport.WithHTTPLogger(logger.L()),
-		transport.WithHTTPBasicClient(s.httpClient))
+	yqlxMcpClient, err := client.NewInProcessClient(s.mcpServer)
 	if err != nil {
-		msg := fmt.Sprintf("failed to create user mcp client: %v", err)
 		logger.ErrorCtx(ctx, map[string]any{
 			"action":  "prepare_user_mcp_client",
-			"stage":   "create_client",
+			"stage":   "create_inprocess_client",
 			"user_id": userID,
 			"error":   err.Error(),
 		})
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("%s", msg))
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("failed to create in-process mcp client: %w", err))
 	}
 	if err := yqlxMcpClient.Start(ctx); err != nil {
 		_ = yqlxMcpClient.Close()
@@ -569,10 +571,9 @@ func (s *ChatService) initYQLXMCP(ctx context.Context, userID uint, userToken st
 			"user_id": userID,
 			"error":   err.Error(),
 		})
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("failed to start user mcp client: %w", err))
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("failed to start in-process mcp client: %w", err))
 	}
-	_, err = yqlxMcpClient.Initialize(ctx, mcp.InitializeRequest{})
-	if err != nil {
+	if _, err = yqlxMcpClient.Initialize(ctx, mcp.InitializeRequest{}); err != nil {
 		_ = yqlxMcpClient.Close()
 		logger.ErrorCtx(ctx, map[string]any{
 			"action":  "prepare_user_mcp_client",
@@ -580,17 +581,17 @@ func (s *ChatService) initYQLXMCP(ctx context.Context, userID uint, userToken st
 			"user_id": userID,
 			"error":   err.Error(),
 		})
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("failed to initialize user mcp client: %w", err))
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("failed to initialize in-process mcp client: %w", err))
 	}
 
 	return yqlxMcpClient, nil
 }
 
 // todo: mcp server 除了系统内置的 mcp client 之外，还可以支持用户自定义的 mcp client
-func (s *ChatService) prepareUserMcpClient(ctx context.Context, userID, conversationID uint, userToken string) mcpClient {
+func (s *ChatService) prepareUserMcpClient(ctx context.Context, userID, conversationID uint) mcpClient {
 	clients := make(mcpClient)
 
-	yqlxMcpClient, err := s.initYQLXMCP(ctx, userID, userToken)
+	yqlxMcpClient, err := s.initYQLXMCP(ctx, userID)
 	if err != nil {
 		logger.WarnCtx(ctx, map[string]any{
 			"action":  "prepare_user_mcp_client",
@@ -617,8 +618,8 @@ func (s *ChatService) prepareUserMcpClient(ctx context.Context, userID, conversa
 	return clients
 }
 
-func (s *ChatService) loadMCPTools(ctx context.Context, userID, conversationID uint, userToken string) ([]einotool.BaseTool, mcpClient) {
-	clients := s.prepareUserMcpClient(ctx, userID, conversationID, userToken)
+func (s *ChatService) loadMCPTools(ctx context.Context, userID, conversationID uint) ([]einotool.BaseTool, mcpClient) {
+	clients := s.prepareUserMcpClient(ctx, userID, conversationID)
 	allTools := make([]einotool.BaseTool, 0)
 	for name, cli := range clients {
 		if cli == nil {
@@ -1026,7 +1027,7 @@ func (s *ChatService) createAgent(ctx context.Context, tools []einotool.BaseTool
 // StreamChat 流式聊天 (返回一个通道用于 SSE)
 // 使用 NewChatModelAgent 实现，支持中断恢复和流式传输
 // 当 checkpointID 不为空时，执行恢复操作；否则执行新对话
-func (s *ChatService) StreamChat(ctx context.Context, userID, conversationID uint, newMessage *schema.Message, userToken string, checkpointID string, resumeInput string) (<-chan string, <-chan error, error) {
+func (s *ChatService) StreamChat(ctx context.Context, userID, conversationID uint, newMessage *schema.Message, checkpointID string, resumeInput string) (<-chan string, <-chan error, error) {
 	// 验证对话属于用户
 	conv, err := s.GetConversation(ctx, userID, conversationID)
 	if err != nil {
@@ -1072,8 +1073,10 @@ func (s *ChatService) StreamChat(ctx context.Context, userID, conversationID uin
 		messages = append(messages, newMessage)
 	}
 
+	ctx = mcpctx.WithUserID(ctx, userID)
+
 	// MCP 工具为增强能力，不应阻塞基础聊天能力。resume 也需要加载工具以恢复中断点。
-	allTools, mcpClients := s.loadMCPTools(ctx, userID, conversationID, userToken)
+	allTools, mcpClients := s.loadMCPTools(ctx, userID, conversationID)
 
 	// 创建 Agent
 	agent, err := s.createAgent(ctx, allTools)

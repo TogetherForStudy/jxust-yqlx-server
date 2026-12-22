@@ -51,6 +51,8 @@ INSERT INTO `permissions` (`permission_tag`, `name`, `description`, `created_at`
 ('question.manage', '题目管理', '', NOW(), NOW()),
 ('pomodoro', '番茄钟', '', NOW(), NOW()),
 ('dictionary', '每日一词', '', NOW(), NOW()),
+('chat.study', '学习对话', '', NOW(), NOW()),
+('mcp.token', 'MCP Token', '签发与管理对外 MCP Token', NOW(), NOW()),
 ('organization.get', '组织查询', '', NOW(), NOW()),
 ('notification.get', '通知查看', '', NOW(), NOW()),
 ('notification.get.admin', '通知后台查看', '', NOW(), NOW()),
@@ -59,6 +61,7 @@ INSERT INTO `permissions` (`permission_tag`, `name`, `description`, `created_at`
 ('review.manage', '点评管理', '', NOW(), NOW()),
 ('coursetable.manage', '课表管理', '', NOW(), NOW()),
 ('hero.manage', '英雄榜管理', '', NOW(), NOW()),
+('meal.manage', '今天吃什么管理', '管理菜品和查看反馈统计', NOW(), NOW()),
 ('config.manage', '配置管理', '', NOW(), NOW()),
 ('point.manage', '积分管理', '', NOW(), NOW()),
 ('contribution.manage', '投稿管理', '', NOW(), NOW()),
@@ -82,15 +85,9 @@ ON DUPLICATE KEY UPDATE
     `description` = VALUES(`description`),
     `updated_at` = NOW();
 
--- 旧的 schedule.query 已拆成三个独立权限
-DELETE FROM `role_permissions` WHERE `permission_id` IN (
-    SELECT `id` FROM `permissions` WHERE `permission_tag` = 'schedule.query'
-);
-DELETE FROM `permissions` WHERE `permission_tag` = 'schedule.query';
-
 -- 清理并重建角色权限绑定关系
 DELETE FROM `role_permissions` WHERE `role_id` IN (
-    SELECT `id` FROM `roles` WHERE `role_tag` IN ('user_basic', 'user_active', 'user_verified', 'operator')
+    SELECT `id` FROM `roles` WHERE `role_tag` IN ('user_basic', 'user_active', 'operator')
 );
 
 -- 绑定基础用户权限
@@ -110,7 +107,7 @@ WHERE `permission_tag` IN (
     'contribution.get', 'contribution.create',
     'countdown', 'studytask',
     'material.get', 'material.rate', 'material.download', 'material.category.get',
-    'question', 'pomodoro', 'dictionary', 'organization.get', 'notification.get'
+    'question', 'pomodoro', 'dictionary', 'chat.study', 'mcp.token', 'organization.get', 'notification.get'
 );
 
 -- 绑定活跃用户权限
@@ -121,17 +118,7 @@ SELECT
     NOW() as created_at,
     NOW() as updated_at
 FROM `permissions`
-WHERE `permission_tag` IN ('coursetable.class.update.all', 'schedule.teacherlocation');
-
--- 绑定认证用户权限
-INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`)
-SELECT 
-    (SELECT `id` FROM `roles` WHERE `role_tag` = 'user_verified') as role_id,
-    `id` as permission_id,
-    NOW() as created_at,
-    NOW() as updated_at
-FROM `permissions`
-WHERE `permission_tag` IN ('schedule.teacherlocation');
+WHERE `permission_tag` IN ('coursetable.class.update.all');
 
 -- 绑定运营权限
 INSERT INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`)
@@ -142,12 +129,10 @@ SELECT
     NOW() as updated_at
 FROM `permissions`
 WHERE `permission_tag` IN (
-    'schedule.teacherlocation',
     'contribution.manage',
     'notification.get.admin', 'notification.create', 'notification.publish',
     'notification.update', 'notification.approve', 'notification.schedule',
-    'image.upload',
-    'image.sign'
+    'image.upload'
 );
 
 -- 查看初始化结果

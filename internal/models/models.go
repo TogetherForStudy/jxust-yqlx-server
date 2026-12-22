@@ -300,7 +300,7 @@ type UserContribution struct {
 	ID             uint                   `json:"id" gorm:"type:int unsigned;primaryKey;comment:投稿ID"`
 	UserID         uint                   `json:"user_id" gorm:"not null;index:idx_user_status;comment:投稿用户ID"`
 	Title          string                 `json:"title" gorm:"type:varchar(200);not null;comment:投稿标题"`
-	Content        string                 `json:"content" gorm:"type:text;comment:投稿内容"`
+	Content        string                 `json:"content" gorm:"type:mediumtext;comment:Markdown 正文"`
 	Categories     datatypes.JSON         `json:"categories" gorm:"type:json;not null;comment:建议分类"`
 	Status         UserContributionStatus `json:"status" gorm:"type:tinyint;default:1;index:idx_user_status,idx_status_created;comment:状态：1=待审核，2=已采纳，3=已拒绝"`
 	ReviewerID     *uint                  `json:"reviewer_id" gorm:"comment:审核者ID"`
@@ -561,4 +561,24 @@ type ConversationMessage struct {
 	RawMessage       datatypes.JSON `json:"raw_message" gorm:"type:json;comment:eino schema.Message原始JSON"`
 	CreatedAt        time.Time      `json:"created_at" gorm:"type:datetime;index:idx_conversation_message_conversation_created,priority:2;comment:创建时间"`
 	UpdatedAt        time.Time      `json:"updated_at" gorm:"type:datetime;comment:更新时间"`
+}
+
+// ==================== MCP 客户端访问凭证模型 ====================
+
+// MCPToken MCP 客户端访问凭证
+type MCPToken struct {
+	ID         uint           `json:"id" gorm:"type:int unsigned;primaryKey;autoIncrement;comment:记录ID"`
+	UserID     uint           `json:"user_id" gorm:"type:int unsigned;not null;index:idx_mcp_tokens_user_id;comment:用户ID"`
+	TokenID    string         `json:"token_id" gorm:"type:varchar(64);not null;uniqueIndex:idx_mcp_tokens_token_id;comment:公开凭据ID"`
+	Name       string         `json:"name" gorm:"type:varchar(64);not null;default:'专属MCP';comment:凭证名称"`
+	KeyHash    string         `json:"-" gorm:"type:varchar(64);not null;uniqueIndex:idx_mcp_tokens_key_hash;comment:Token的SHA256哈希值"`
+	KeyPrefix  string         `json:"key_prefix" gorm:"type:varchar(16);not null;comment:Token前缀"`
+	LastUsedAt *time.Time     `json:"last_used_at" gorm:"type:datetime;comment:最后使用时间"`
+	CreatedAt  time.Time      `json:"created_at" gorm:"type:datetime;comment:创建时间"`
+	UpdatedAt  time.Time      `json:"updated_at" gorm:"type:datetime;comment:更新时间"`
+	DeletedAt  gorm.DeletedAt `json:"-" gorm:"index;comment:软删除时间"`
+}
+
+func (MCPToken) TableName() string {
+	return "mcp_tokens"
 }

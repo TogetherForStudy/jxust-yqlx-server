@@ -1,0 +1,14 @@
+package constant
+
+const (
+	MealLunchHour  = 6
+	MealDinnerHour = 16
+	MealSupperHour = 21
+
+	MealLunch  = "午餐"
+	MealDinner = "晚餐"
+	MealSupper = "夜宵"
+
+	MealStatsDays    = 30
+	MealRankingLimit = 30
+)

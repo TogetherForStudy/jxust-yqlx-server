@@ -30,6 +30,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	r.Use(middleware.CORS())
 	r.Use(middleware.Logger())
 	r.Use(middleware.RecoveryJSON())
+	r.Use(middleware.MCPHostGuard(cfg))
 
 	r.NoRoute(func(c *gin.Context) {
 		helper.HandleErrCode(c, constant.CommonRouteNotFound)
@@ -46,10 +47,12 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		}
 	}
 
+	mcpTokenService := services.NewMCPTokenService(cfg, db)
 	authService := services.NewAuthService(db, cfg, rbacService, ca)
+	authService.SetMCPTokenService(mcpTokenService)
 	pointsService := services.NewPointsService(db)
 	reviewService := services.NewReviewService(db, pointsService)
-	courseTableService := services.NewCourseTableService(db)
+	courseTableService := services.NewCourseTableService(db, ca)
 	scheduleIndexService := services.NewScheduleIndexService(db)
 	failRateService := services.NewFailRateService(db)
 	heroService := services.NewHeroService(db)
@@ -60,8 +63,10 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	notificationService := services.NewNotificationService(db, rbacService)
 	contributionService := services.NewContributionService(db, pointsService)
 	countdownService := services.NewCountdownService(db)
+	mealService := services.NewMealService(db)
 	studyTaskService := services.NewStudyTaskService(db)
 	featureService := services.NewFeatureService(db)
+	validateFeatureKeys(featureService)
 	materialService := services.NewMaterialService(db)
 	questionService := services.NewQuestionService(db, featureService)
 	gpaBackupService := services.NewGPABackupService(db)
@@ -88,6 +93,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	contributionHandler := handlers.NewContributionHandler(contributionService)
 	pointsHandler := handlers.NewPointsHandler(pointsService)
 	countdownHandler := handlers.NewCountdownHandler(countdownService)
+	mealHandler := handlers.NewMealHandler(mealService)
 	studyTaskHandler := handlers.NewStudyTaskHandler(studyTaskService)
 	featureHandler := handlers.NewFeatureHandler(featureService)
 	materialHandler := handlers.NewMaterialHandler(materialService)
@@ -99,6 +105,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	chatHandler := handlers.NewChatHandler(chatService)
 	userActivityHandler := handlers.NewUserActivityHandler(userActivityService)
 	organizationHandler := handlers.NewOrganizationHandler(organizationService)
+	mcpTokenHandler := handlers.NewMCPTokenHandler(mcpTokenService)
 
 	// 健康检查
 	r.GET("/health", func(c *gin.Context) {
@@ -115,22 +122,40 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	// API路由组
 	api := r.Group("/api")
 
-	// MCP endpoint for LLM tool calling
+	// MCP endpoint for LLM tool calling. Public clients must use MCP_HOST + MCP Token.
 	mcpGroup := api.Group("/mcp")
 	{
-		mcpGroup.Use(middleware.AuthMiddleware(cfg, ca))
-		mcpGroup.Use(middleware.RequirePermission(rbacService, constant.PermissionChatStudy))
-		mcpHandler := handlers.NewMCPHandler(
-			rbacService,
-			heroService,
-			notificationService,
-			authService,
-			reviewService,
-			courseTableService,
-			failRateService,
-			countdownService,
-			studyTaskService,
-		)
+		mcpHandler := handlers.NewMCPHandler(handlers.MCPDeps{
+			RBAC:         rbacService,
+			Hero:         heroService,
+			Notification: notificationService,
+			Auth:         authService,
+			Review:       reviewService,
+			CourseTable:  courseTableService,
+			FailRate:     failRateService,
+			Countdown:    countdownService,
+			Meal:         mealService,
+			StudyTask:    studyTaskService,
+			Schedule:     scheduleIndexService,
+			Material:     materialService,
+			Organization: organizationService,
+			Dictionary:   dictionaryService,
+			Points:       pointsService,
+			GPA:          gpaBackupService,
+			Config:       configService,
+			Image:        imageService,
+			Question:     questionService,
+			Feature:      featureService,
+			Stat:         statService,
+			Contribution: contributionService,
+			S3:           s3Service,
+			UserActivity: userActivityService,
+		})
+		chatService.SetMCPServer(mcpHandler.Server())
+		mcpGroup.Use(middleware.MCPAuthMiddleware(cfg, mcpTokenService, ca))
+		mcpGroup.Use(middleware.RequireFeature(featureService, constant.FeatureMCP))
+		// 工具级权限由各 handler 内的 requirePermission 校验，这里不再叠加 chat.study，
+		// 否则 feature.mcp 白名单会被 RBAC 权限覆盖。
 		mcpGroup.Any("", mcpHandler.Handle)
 	}
 
@@ -206,6 +231,12 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			imageSign := authorized.Group("/images")
 			{
 				imageSign.POST("/sign", middleware.RequirePermission(rbacService, constant.PermissionImageSign), imageHandler.Sign)
+			}
+			mcpTokens := authorized.Group("/mcp")
+			{
+				mcpTokens.POST("/tokens", middleware.RequirePermission(rbacService, constant.PermissionMCPToken), middleware.RequireFeature(featureService, constant.FeatureMCP), middleware.IdempotencyRecommended(ca), mcpTokenHandler.Create)
+				mcpTokens.GET("/tokens", middleware.RequirePermission(rbacService, constant.PermissionMCPToken), mcpTokenHandler.List)
+				mcpTokens.DELETE("/tokens/:id", middleware.RequirePermission(rbacService, constant.PermissionMCPToken), mcpTokenHandler.Revoke)
 			}
 			// 评价（需认证）
 			authReviews := authorized.Group("/reviews")
@@ -335,6 +366,23 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			{
 				adminContributions.POST("/:id/review", middleware.IdempotencyRecommended(ca), contributionHandler.ReviewContribution) // 审核投稿（幂等性保护）
 				adminContributions.GET("/stats-admin", contributionHandler.GetAdminContributionStats)                                 // 管理员投稿统计
+			}
+
+			// 今天吃什么（需认证）
+			meals := authorized.Group("/meals")
+			{
+				meals.GET("/current", mealHandler.Current)
+				meals.POST("/draw", middleware.IdempotencyRecommended(ca), mealHandler.Draw)
+				meals.GET("/history", mealHandler.History)
+				meals.PUT("/history/:id/rating", mealHandler.Rate)
+			}
+
+			adminMeals := authorized.Group("/admin/meals")
+			adminMeals.Use(middleware.RequirePermission(rbacService, constant.PermissionMealManage))
+			{
+				adminMeals.GET("", mealHandler.List)
+				adminMeals.POST("", middleware.IdempotencyRecommended(ca), mealHandler.Create)
+				adminMeals.PUT("/:id/status", mealHandler.SetEnabled)
 			}
 
 			// 倒数日（需认证）
@@ -485,6 +533,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			adminStats := authorized.Group("/admin/stats")
 			adminStats.Use(middleware.RequirePermission(rbacService, constant.PermissionStatisticManage))
 			{
+				adminStats.GET("/meals", statHandler.GetMealStats)
 				adminStats.GET("/countdowns/by-user", statHandler.GetCountdownCountsByUser)
 				adminStats.GET("/studytasks/by-user", statHandler.GetStudyTaskCountsByUser)
 				adminStats.GET("/gpa-backups/by-user", statHandler.GetGPABackupCountsByUser)
@@ -555,6 +604,13 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 				userFeatureAdmin.GET("/:id/features", featureHandler.GetUserFeatureDetails) // 查看用户功能权限详情
 			}
 
+			adminUserBindLimits := authorized.Group("/admin/users")
+			adminUserBindLimits.Use(middleware.RequirePermission(rbacService, constant.PermissionUserManage, constant.PermissionCourseTableManage))
+			{
+				adminUserBindLimits.GET("/bind-limit-records", courseTableHandler.AdminListBindLimitRecords)
+				adminUserBindLimits.POST("/:id/bind-count/reset", courseTableHandler.ResetUserBindCount)
+			}
+
 			// RBAC 管理（管理员）
 			rbacAdmin := authorized.Group("/admin/rbac")
 			rbacAdmin.Use(middleware.RequirePermission(rbacService, constant.PermissionUserManage))
@@ -613,4 +669,19 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		})
 	}
 	return r
+}
+
+// validateFeatureKeys 启动时校验代码引用的功能开关在 features 表中已存在。
+// feature_key 查不到记录时门控会静默放行（fail-open），这里在启动日志里暴露出来。
+func validateFeatureKeys(featureService *services.FeatureService) {
+	keys := []string{constant.FeatureMCP}
+
+	missing, err := featureService.MissingFeatures(context.Background(), keys...)
+	if err != nil {
+		logger.Warnf("功能开关校验失败: %v", err)
+		return
+	}
+	if len(missing) > 0 {
+		logger.Errorf("功能开关未在 features 表建记录，相关门控将不生效: %v", missing)
+	}
 }

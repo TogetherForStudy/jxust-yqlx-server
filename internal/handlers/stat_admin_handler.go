@@ -8,6 +8,15 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 )
 
+func (h *StatHandler) GetMealStats(c *gin.Context) {
+	stats, err := h.statService.GetMealStats(c.Request.Context())
+	if err != nil {
+		helper.HandleError(c, err)
+		return
+	}
+	helper.SuccessResponse(c, stats)
+}
+
 func (h *StatHandler) GetCountdownCountsByUser(c *gin.Context) {
 	var req struct {
 		Page     int `form:"page"`

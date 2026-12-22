@@ -34,6 +34,21 @@ ON DUPLICATE KEY UPDATE
   `description` = VALUES(`description`),
   `updated_at` = NOW();
 
+-- ---------- 页面静态图片（校历/毕业条件/教务/成绩单/地图） ----------
+INSERT INTO `system_configs` (`key`, `value`, `value_type`, `description`, `created_at`, `updated_at`)
+VALUES (
+  'pageImages',
+  '{"calendar":"d91cb006e6235791164ae4409d687d81f4ae46352c7dc6b69a284881134a1f5f.jpg","graduation":"87bd69e8a9fd9d315f57a216a44b715ef28014dbf7cb2241f4c4bd0a88855f10.jpg","jwxt":"27bd6938faeb2265e31efc702a7fe17e51e4a8ca6a0ec8f6da05a424015076d4.jpg","achieveprint":"336ab0625e36e9c23f9bfe7a7a81a45523f5bc6258be0b891b59b27e0f757a21.jpg","map":{"sjdy":"e308c65312c98e64ad402b4b17bd71b4407a67bd9eaf50c39e88ec7dc1335904.jpg","sjxy":"13e053f9717083f283b364d58b569e3fda7ed31bb6147bf9272c38184780b4c7.jpg","hqxq":"d41be68ba6875a988f9068a07c7e9cea334773005314a0dbc7869af3eb128d31.jpg","ncxq":"e3e797adbb2cbb1635bf4f8341b37a4c233b088305ca4478b380b7970668fdb2.jpg"}}',
+  'json',
+  '页面静态图片（校历/毕业条件/教务/成绩单/地图）',
+  NOW(), NOW()
+)
+ON DUPLICATE KEY UPDATE
+  `value` = VALUES(`value`),
+  `value_type` = VALUES(`value_type`),
+  `description` = VALUES(`description`),
+  `updated_at` = NOW();
+
 -- ---------- 用户（与 mock 登录 open_id 对齐） ----------
 INSERT INTO `users` (
   `open_id`, `union_id`, `nickname`, `avatar`, `phone`, `password`,

@@ -48,5 +48,3 @@ docker-compose.override.yml
 
 # 生产环境部署片段
 deployment/*.conf
-scripts/add_image_sign_permission.sql
-scripts/add_image_upload_permission.sql

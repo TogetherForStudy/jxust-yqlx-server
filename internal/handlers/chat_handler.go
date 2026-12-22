@@ -224,7 +224,6 @@ func (h *ChatHandler) StreamConversation(c *gin.Context) {
 		userID,
 		req.ConversationID,
 		req.Message,
-		helper.GetAuthorizationToken(c),
 		req.CheckpointID,
 		req.ResumeInput,
 	)

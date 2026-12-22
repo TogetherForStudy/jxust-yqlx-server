@@ -88,6 +88,7 @@ Content-Type: application/json
 | `36xxx` | 用户活跃度 |
 | `37xxx` | 组织 |
 | `38xxx` | 课表索引 |
+| `39xxx` | MCP Token |
 
 ## 完整错误码表
 
@@ -175,7 +176,7 @@ Content-Type: application/json
 | `22002` | `404` | `CourseTableScheduleNotFound` | `未找到该班级在指定学期的课程表` |
 | `22003` | `404` | `CourseTableClassNotFound` | `指定的班级不存在` |
 | `22004` | `404` | `CourseTablePersonalScheduleNotFound` | `未找到个人课表数据` |
-| `22005` | `409` | `CourseTableBindLimitReached` | `仅可绑定2次` |
+| `22005` | `409` | `CourseTableBindLimitReached` | `仅可绑定2次，请将账号发送给客服申请重置绑定次数` |
 
 ### 功能白名单
 
@@ -314,8 +315,15 @@ Content-Type: application/json
 | `38002` | `400` | `ScheduleIndexWeekRequired` | `请指定周次，或先配置学期起始日期` |
 | `38003` | `400` | `ScheduleIndexWeekInvalid` | `周次无效` |
 | `38004` | `400` | `ScheduleIndexSlotInvalid` | `节次格子无效` |
-| `38005` | `400` | `ScheduleIndexImportEmpty` | `没有可导入的课表数据` |
 | `38006` | `500` | `ScheduleIndexQueryFailed` | `课表索引查询失败` |
+
+### MCP Token
+
+| 业务码 | HTTP | 后端常量 | 默认文案 |
+| --- | --- | --- | --- |
+| `39001` | `401` | `MCPTokenInvalid` | `无效或已撤销的 MCP Token` |
+| `39002` | `409` | `MCPTokenLimitReached` | `MCP Token 数量已达上限` |
+| `39003` | `404` | `MCPTokenNotFound` | `MCP Token 不存在` |
 
 ## 前端处理建议
 

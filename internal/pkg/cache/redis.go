@@ -128,6 +128,25 @@ func (r *redisCache) ZRangeByScore(ctx context.Context, key string, min, max flo
 	}).Result()
 }
 
+func (r *redisCache) ZRangeByScoreWithScores(ctx context.Context, key string, min, max float64) ([]ZMember, error) {
+	result, err := r.cli.GetRedisCli().ZRangeByScoreWithScores(ctx, key, &rediscache.ZRangeBy{
+		Min: formatZScoreBound(min),
+		Max: formatZScoreBound(max),
+	}).Result()
+	if err != nil {
+		return nil, err
+	}
+	members := make([]ZMember, 0, len(result))
+	for _, item := range result {
+		member, ok := item.Member.(string)
+		if !ok {
+			continue
+		}
+		members = append(members, ZMember{Member: member, Score: item.Score})
+	}
+	return members, nil
+}
+
 func (r *redisCache) ZRem(ctx context.Context, key string, members ...interface{}) (int64, error) {
 	return r.cli.GetRedisCli().ZRem(ctx, key, members...).Result()
 }

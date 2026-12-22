@@ -4,26 +4,53 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers/helper"
-	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/mcpctx"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
 
 	"github.com/bytedance/sonic"
 	"github.com/gin-gonic/gin"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"gorm.io/datatypes"
 )
 
-// MCPHandler handles MCP protocol requests for LLM tool calling
 type MCPHandler struct {
 	mcpServer  *server.MCPServer
 	httpServer *server.StreamableHTTPServer
+	tools      *mcpToolHandlers
 }
 
-// mcpToolHandlers holds all services and provides tool handler methods
+type MCPDeps struct {
+	RBAC         *services.RBACService
+	Hero         *services.HeroService
+	Notification *services.NotificationService
+	Auth         *services.AuthService
+	Review       *services.ReviewService
+	CourseTable  *services.CourseTableService
+	FailRate     *services.FailRateService
+	Countdown    *services.CountdownService
+	Meal         *services.MealService
+	StudyTask    *services.StudyTaskService
+	Schedule     *services.ScheduleIndexService
+	Material     *services.MaterialService
+	Organization *services.OrganizationService
+	Dictionary   *services.DictionaryService
+	Points       *services.PointsService
+	GPA          *services.GPABackupService
+	Config       *services.ConfigService
+	Image        *services.ImageService
+	Question     *services.QuestionService
+	Feature      *services.FeatureService
+	Stat         *services.StatService
+	Contribution *services.ContributionService
+	S3           services.S3ServiceInterface
+	UserActivity *services.UserActivityService
+}
+
 type mcpToolHandlers struct {
 	rbacService         *services.RBACService
 	heroService         *services.HeroService
@@ -33,641 +60,206 @@ type mcpToolHandlers struct {
 	courseTableService  *services.CourseTableService
 	failRateService     *services.FailRateService
 	countdownService    *services.CountdownService
+	mealService         *services.MealService
 	studyTaskService    *services.StudyTaskService
+	scheduleService     *services.ScheduleIndexService
+	materialService     *services.MaterialService
+	organizationService *services.OrganizationService
+	dictionaryService   *services.DictionaryService
+	pointsService       *services.PointsService
+	gpaService          *services.GPABackupService
+	configService       *services.ConfigService
+	imageService        *services.ImageService
+	questionService     *services.QuestionService
+	featureService      *services.FeatureService
+	statService         *services.StatService
+	contributionService *services.ContributionService
+	s3Service           services.S3ServiceInterface
+	userActivityService *services.UserActivityService
 }
 
-// NewMCPHandler creates a new MCP handler with GoJxust service tools
-func NewMCPHandler(
-	rbacService *services.RBACService,
-	heroService *services.HeroService,
-	notificationService *services.NotificationService,
-	authService *services.AuthService,
-	reviewService *services.ReviewService,
-	courseTableService *services.CourseTableService,
-	failRateService *services.FailRateService,
-	countdownService *services.CountdownService,
-	studyTaskService *services.StudyTaskService,
-) *MCPHandler {
-	// Create tool handlers with services
+func NewMCPHandler(deps MCPDeps) *MCPHandler {
 	th := &mcpToolHandlers{
-		rbacService:         rbacService,
-		heroService:         heroService,
-		notificationService: notificationService,
-		authService:         authService,
-		reviewService:       reviewService,
-		courseTableService:  courseTableService,
-		failRateService:     failRateService,
-		countdownService:    countdownService,
-		studyTaskService:    studyTaskService,
+		rbacService:         deps.RBAC,
+		heroService:         deps.Hero,
+		notificationService: deps.Notification,
+		authService:         deps.Auth,
+		reviewService:       deps.Review,
+		courseTableService:  deps.CourseTable,
+		failRateService:     deps.FailRate,
+		countdownService:    deps.Countdown,
+		mealService:         deps.Meal,
+		studyTaskService:    deps.StudyTask,
+		scheduleService:     deps.Schedule,
+		materialService:     deps.Material,
+		organizationService: deps.Organization,
+		dictionaryService:   deps.Dictionary,
+		pointsService:       deps.Points,
+		gpaService:          deps.GPA,
+		configService:       deps.Config,
+		imageService:        deps.Image,
+		questionService:     deps.Question,
+		featureService:      deps.Feature,
+		statService:         deps.Stat,
+		contributionService: deps.Contribution,
+		s3Service:           deps.S3,
+		userActivityService: deps.UserActivity,
 	}
 
-	// Create MCP server with GoJxust implementation info
-	mcpServer := server.NewMCPServer("gojxust-mcp-server", "0.1.0")
-
-	// Register all tools
+	mcpServer := server.NewMCPServer("gojxust-mcp-server", "0.1.0", server.WithToolFilter(th.filterTools))
 	th.registerTools(mcpServer)
-
-	// Create streamable HTTP handler
 	httpServer := server.NewStreamableHTTPServer(mcpServer)
 
 	return &MCPHandler{
 		mcpServer:  mcpServer,
 		httpServer: httpServer,
+		tools:      th,
 	}
 }
 
-// Handle processes MCP requests via Gin context
+func (h *MCPHandler) Server() *server.MCPServer {
+	if h == nil {
+		return nil
+	}
+	return h.mcpServer
+}
+
 func (h *MCPHandler) Handle(c *gin.Context) {
-	// Get user info from Gin context (set by AuthMiddleware)
 	userID := helper.GetUserID(c)
 	if userID == 0 {
 		helper.HandleErrCode(c, constant.AuthMissingUserContext)
 		return
 	}
-
-	// Inject user info into request context for MCP tool handlers
-	ctx := context.WithValue(c.Request.Context(), mcpContextKey(constant.MCPUserIDKey), userID)
-
+	ctx := mcpctx.WithUserID(c.Request.Context(), userID)
+	if h.tools != nil && h.tools.rbacService != nil {
+		snap, err := h.tools.rbacService.GetUserPermissionSnapshot(ctx, userID)
+		if err != nil {
+			logger.WarnCtx(ctx, map[string]any{
+				"action":  "mcp_load_rbac_snapshot_failed",
+				"user_id": userID,
+				"error":   err.Error(),
+			})
+		} else if snap != nil {
+			ctx = utils.WithRBAC(ctx, snap.RoleTags, snap.PermissionTags, snap.IsAdmin)
+		}
+	}
 	h.httpServer.ServeHTTP(c.Writer, c.Request.WithContext(ctx))
 }
 
-// Context keys for user info
-type mcpContextKey string
-
 func getUserFromContext(ctx context.Context) uint {
-	userID, _ := ctx.Value(mcpContextKey(constant.MCPUserIDKey)).(uint)
-	return userID
+	return mcpctx.UserID(ctx)
+}
+
+func (th *mcpToolHandlers) requireUser(ctx context.Context) (uint, error) {
+	userID := getUserFromContext(ctx)
+	if userID == 0 {
+		return 0, fmt.Errorf("用户未认证")
+	}
+	return userID, nil
 }
 
 func (th *mcpToolHandlers) requirePermission(ctx context.Context, permission string) error {
-	userID := getUserFromContext(ctx)
-	if userID == 0 {
-		return fmt.Errorf("用户未认证")
-	}
+	return th.requireAnyPermission(ctx, permission)
+}
 
-	ok, err := th.rbacService.CheckPermission(ctx, userID, permission)
+func (th *mcpToolHandlers) requireAnyPermission(ctx context.Context, permissions ...string) error {
+	userID, err := th.requireUser(ctx)
 	if err != nil {
-		return fmt.Errorf("校验权限失败: %w", err)
+		return err
 	}
-	if !ok {
-		return fmt.Errorf("权限不足: %s", permission)
+	if th.rbacService == nil {
+		return fmt.Errorf("权限服务不可用")
 	}
-	return nil
+	if len(permissions) == 0 {
+		return fmt.Errorf("权限不足")
+	}
+	for _, permission := range permissions {
+		ok, err := th.rbacService.CheckPermission(ctx, userID, permission)
+		if err != nil {
+			return fmt.Errorf("校验权限失败: %w", err)
+		}
+		if ok {
+			return nil
+		}
+	}
+	if len(permissions) == 1 {
+		return fmt.Errorf("权限不足: %s", permissions[0])
+	}
+	return fmt.Errorf("权限不足: %v", permissions)
 }
 
-// registerTools registers all MCP tools
-func (th *mcpToolHandlers) registerTools(s *server.MCPServer) {
-	s.AddTool(
-		mcp.NewTool("listHeroes",
-			mcp.WithDescription("列出英雄榜（列出所有为项目贡献代码、贡献学习资料的贡献者） - 获取所有显示的英雄名单"),
-			mcp.WithInputSchema[ListHeroesParams](),
-		),
-		th.handleListHeroes,
-	)
-
-	s.AddTool(
-		mcp.NewTool("notifications",
-			mcp.WithDescription("通知管理 - 获取通知列表或获取单个通知详情"),
-			mcp.WithInputSchema[NotificationsParams](),
-		),
-		th.handleNotifications,
-	)
-
-	s.AddTool(
-		mcp.NewTool("userProfile",
-			mcp.WithDescription("用户信息管理 - 获取或更新用户信息（昵称、真名、学院、专业、班级）"),
-			mcp.WithInputSchema[UserProfileParams](),
-		),
-		th.handleUserProfile,
-	)
-
-	s.AddTool(
-		mcp.NewTool("teacherReview",
-			mcp.WithDescription("教师评价 - 创建教师评价或获取教师评价列表"),
-			mcp.WithInputSchema[TeacherReviewParams](),
-		),
-		th.handleTeacherReview,
-	)
-
-	s.AddTool(
-		mcp.NewTool("getCourseTable",
-			mcp.WithDescription("获取用户课程表"),
-			mcp.WithInputSchema[GetCourseTableParams](),
-		),
-		th.handleGetCourseTable,
-	)
-
-	s.AddTool(
-		mcp.NewTool("editCourseCell",
-			mcp.WithDescription("编辑个人课程表中的单个格子"),
-			mcp.WithInputSchema[EditCourseCellParams](),
-		),
-		th.handleEditCourseCell,
-	)
-
-	s.AddTool(
-		mcp.NewTool("queryFailRate",
-			mcp.WithDescription("查询挂科率 - 如果不指定课程名则随机返回10条挂科率数据"),
-			mcp.WithInputSchema[QueryFailRateParams](),
-		),
-		th.handleQueryFailRate,
-	)
-
-	s.AddTool(
-		mcp.NewTool("countdown",
-			mcp.WithDescription("倒数日管理 - 创建、获取、更新、删除倒数日"),
-			mcp.WithInputSchema[CountdownParams](),
-		),
-		th.handleCountdown,
-	)
-
-	s.AddTool(
-		mcp.NewTool("studyTask",
-			mcp.WithDescription("学习清单管理 - 创建、获取、更新、删除、统计学习任务"),
-			mcp.WithInputSchema[StudyTaskParams](),
-		),
-		th.handleStudyTask,
-	)
-}
-
-// ============== Tool Parameter Structs ==============
-
-// ListHeroesParams - no params needed
-type ListHeroesParams struct{}
-
-// NotificationsParams for notifications tool
-type NotificationsParams struct {
-	Action string `json:"action" jsonschema:"操作类型: list(获取列表) 或 get(获取详情)"`
-	ID     uint   `json:"id,omitempty" jsonschema:"通知ID，当action为get时必填"`
-	Page   int    `json:"page,omitempty" jsonschema:"页码，默认1"`
-	Size   int    `json:"size,omitempty" jsonschema:"每页数量，默认20"`
-}
-
-// UserProfileParams for user profile tool
-type UserProfileParams struct {
-	Action   string `json:"action" jsonschema:"操作类型: get(获取信息) 或 update(更新信息)"`
-	Nickname string `json:"nickname,omitempty" jsonschema:"昵称"`
-	RealName string `json:"real_name,omitempty" jsonschema:"真名"`
-	College  string `json:"college,omitempty" jsonschema:"学院"`
-	Major    string `json:"major,omitempty" jsonschema:"专业"`
-	ClassID  string `json:"class_id,omitempty" jsonschema:"班级"`
-}
-
-// TeacherReviewParams for teacher review tool
-type TeacherReviewParams struct {
-	Action      string `json:"action" jsonschema:"操作类型: create(创建评价) 或 get(获取评价)"`
-	TeacherName string `json:"teacher_name" jsonschema:"教师姓名，当action为get或create时必填"`
-	Campus      string `json:"campus,omitempty" jsonschema:"校区，当action为create时必填"`
-	CourseName  string `json:"course_name,omitempty" jsonschema:"课程名称，当action为create时必填"`
-	Content     string `json:"content,omitempty" jsonschema:"评价内容，当action为create时必填，最多200字"`
-	Attitude    uint8  `json:"attitude,omitempty" jsonschema:"教师态度评分: 1好 2一般 3差，当action为create时必填"`
-	Page        int    `json:"page,omitempty" jsonschema:"页码，默认1"`
-	Size        int    `json:"size,omitempty" jsonschema:"每页数量，默认10"`
-}
-
-// GetCourseTableParams for getting course table
-type GetCourseTableParams struct {
-	Semester string `json:"semester" jsonschema:"学期，如2024-2025-1"`
-}
-
-// EditCourseCellParams for editing course cell
-type EditCourseCellParams struct {
-	Semester string `json:"semester" jsonschema:"学期，如2024-2025-1"`
-	Index    string `json:"index" jsonschema:"格子索引，1到35之间的字符串"`
-	Value    any    `json:"value" jsonschema:"格子数据"`
-}
-
-// QueryFailRateParams for querying fail rate
-type QueryFailRateParams struct {
-	Keyword string `json:"keyword,omitempty" jsonschema:"课程名关键词，不填则随机返回10条"`
-	Page    int    `json:"page,omitempty" jsonschema:"页码，默认1"`
-	Size    int    `json:"size,omitempty" jsonschema:"每页数量，默认10"`
-}
-
-// CountdownParams for countdown tool
-type CountdownParams struct {
-	Action      string `json:"action" jsonschema:"操作类型: create/list/get/update/delete"`
-	ID          uint   `json:"id,omitempty" jsonschema:"倒数日ID，当action为get/update/delete时必填"`
-	Title       string `json:"title,omitempty" jsonschema:"标题，当action为create时必填"`
-	Description string `json:"description,omitempty" jsonschema:"描述"`
-	TargetDate  string `json:"target_date,omitempty" jsonschema:"目标日期，格式YYYY-MM-DD，当action为create时必填"`
-}
-
-// StudyTaskParams for study task tool
-type StudyTaskParams struct {
-	Action      string `json:"action" jsonschema:"操作类型: create/list/get/update/delete/stats"`
-	ID          uint   `json:"id,omitempty" jsonschema:"任务ID，当action为get/update/delete时必填"`
-	Title       string `json:"title,omitempty" jsonschema:"任务标题，当action为create时必填"`
-	Description string `json:"description,omitempty" jsonschema:"任务描述"`
-	DueDate     string `json:"due_date,omitempty" jsonschema:"截止日期，格式YYYY-MM-DD HH:MM"`
-	Priority    *uint8 `json:"priority,omitempty" jsonschema:"优先级: 1高 2中 3低"`
-	Status      *uint8 `json:"status,omitempty" jsonschema:"状态: 1待完成 2已完成"`
-	Page        int    `json:"page,omitempty" jsonschema:"页码，默认1"`
-	Size        int    `json:"size,omitempty" jsonschema:"每页数量，默认20"`
-}
-
-// ============== Tool Handler Methods ==============
-
-func (th *mcpToolHandlers) handleListHeroes(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	heroes, err := th.heroService.ListAll(ctx)
+func mcpJSON(v any) (*mcp.CallToolResult, error) {
+	data, err := sonic.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("获取英雄榜失败: %w", err)
-	}
-	data, err := sonic.Marshal(heroes)
-	if err != nil {
-		return nil, fmt.Errorf("序列化英雄榜数据失败: %w", err)
+		return nil, fmt.Errorf("序列化失败: %w", err)
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
 }
 
-func (th *mcpToolHandlers) handleNotifications(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionNotificationGet); err != nil {
-		return nil, err
-	}
-
-	var params NotificationsParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	switch params.Action {
-	case "list":
-		page, size := params.Page, params.Size
-		if page <= 0 {
-			page = 1
-		}
-		if size <= 0 {
-			size = 20
-		}
-		result, err := th.notificationService.GetNotifications(ctx, &request.GetNotificationsRequest{Page: page, Size: size})
-		if err != nil {
-			return nil, fmt.Errorf("获取通知列表失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "get":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供通知ID")
-		}
-		result, err := th.notificationService.GetNotificationByID(ctx, params.ID)
-		if err != nil {
-			return nil, fmt.Errorf("获取通知详情失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	default:
-		return nil, fmt.Errorf("不支持的操作: %s", params.Action)
-	}
+func mcpMessage(msg string) (*mcp.CallToolResult, error) {
+	return mcpJSON(map[string]string{"message": msg})
 }
 
-func (th *mcpToolHandlers) handleUserProfile(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	var params UserProfileParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	userID := getUserFromContext(ctx)
-	if userID == 0 {
-		return nil, fmt.Errorf("用户未认证")
-	}
-
-	switch params.Action {
-	case "get":
-		if err := th.requirePermission(ctx, constant.PermissionUserGet); err != nil {
-			return nil, err
-		}
-
-		user, err := th.authService.GetUserByID(ctx, userID)
-		if err != nil {
-			return nil, fmt.Errorf("获取用户信息失败: %w", err)
-		}
-		result := map[string]any{"id": user.ID, "nickname": user.Nickname, "real_name": user.RealName, "college": user.College, "major": user.Major, "class_id": user.ClassID}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "update":
-		if err := th.requirePermission(ctx, constant.PermissionUserUpdate); err != nil {
-			return nil, err
-		}
-
-		updates := make(map[string]any)
-		if params.Nickname != "" {
-			updates["nickname"] = params.Nickname
-		}
-		if params.RealName != "" {
-			updates["real_name"] = params.RealName
-		}
-		if params.College != "" {
-			updates["college"] = params.College
-		}
-		if params.Major != "" {
-			updates["major"] = params.Major
-		}
-		if params.ClassID != "" {
-			updates["class_id"] = params.ClassID
-		}
-		if err := th.authService.UpdateUserProfile(ctx, userID, updates); err != nil {
-			return nil, fmt.Errorf("更新用户信息失败: %w", err)
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(`{"message": "更新成功"}`)}}, nil
-	default:
-		return nil, fmt.Errorf("不支持的操作: %s", params.Action)
-	}
-}
-
-func (th *mcpToolHandlers) handleTeacherReview(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionReviewCreate); err != nil {
-		return nil, err
-	}
-
-	var params TeacherReviewParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	userID := getUserFromContext(ctx)
-
-	switch params.Action {
-	case "create":
-		if userID == 0 {
-			return nil, fmt.Errorf("用户未认证")
-		}
-		if params.TeacherName == "" || params.Campus == "" || params.CourseName == "" || params.Content == "" || params.Attitude == 0 {
-			return nil, fmt.Errorf("请提供完整的评价信息")
-		}
-		err := th.reviewService.CreateReview(ctx, userID, &request.CreateReviewRequest{
-			TeacherName: params.TeacherName, Campus: params.Campus, CourseName: params.CourseName, Content: params.Content, Attitude: models.TeacherAttitude(params.Attitude),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("创建评价失败: %w", err)
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(`{"message": "评价提交成功，等待审核"}`)}}, nil
-	case "get":
-		if params.TeacherName == "" {
-			return nil, fmt.Errorf("请提供教师姓名")
-		}
-		page, size := params.Page, params.Size
-		if page <= 0 {
-			page = 1
-		}
-		if size <= 0 {
-			size = 10
-		}
-		reviews, total, err := th.reviewService.GetReviewsByTeacher(ctx, params.TeacherName, page, size)
-		if err != nil {
-			return nil, fmt.Errorf("获取评价失败: %w", err)
-		}
-		data, _ := sonic.Marshal(map[string]any{"data": reviews, "total": total, "page": page, "size": size})
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	default:
-		return nil, fmt.Errorf("不支持的操作: %s", params.Action)
-	}
-}
-
-func (th *mcpToolHandlers) handleGetCourseTable(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionCourseTableGet); err != nil {
-		return nil, err
-	}
-
-	var params GetCourseTableParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	userID := getUserFromContext(ctx)
-	if userID == 0 {
-		return nil, fmt.Errorf("用户未认证")
-	}
-	result, err := th.courseTableService.GetUserCourseTable(ctx, userID, params.Semester)
-	if err != nil {
-		return nil, fmt.Errorf("获取课程表失败: %w", err)
-	}
-	data, _ := sonic.Marshal(result)
-	return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-}
-
-func (th *mcpToolHandlers) handleEditCourseCell(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionCourseTableUpdate); err != nil {
-		return nil, err
-	}
-
-	var params EditCourseCellParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	userID := getUserFromContext(ctx)
-	if userID == 0 {
-		return nil, fmt.Errorf("用户未认证")
-	}
-	valueBytes, err := sonic.Marshal(params.Value)
-	if err != nil {
-		return nil, fmt.Errorf("无效的格子数据: %w", err)
-	}
-	if err := th.courseTableService.EditUserCourseCell(ctx, userID, params.Semester, params.Index, datatypes.JSON(valueBytes)); err != nil {
-		return nil, fmt.Errorf("编辑课程表失败: %w", err)
-	}
-	return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(`{"message": "编辑成功"}`)}}, nil
-}
-
-func (th *mcpToolHandlers) handleQueryFailRate(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionFailRate); err != nil {
-		return nil, err
-	}
-
-	var params QueryFailRateParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	if params.Keyword == "" {
-		list, err := th.failRateService.Rand(ctx, 10)
-		if err != nil {
-			return nil, fmt.Errorf("查询挂科率失败: %w", err)
-		}
-		data, _ := sonic.Marshal(map[string]any{"data": list})
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	}
-	page, size := params.Page, params.Size
+func pageOrDefault(page, size, defaultSize int) (int, int) {
 	if page <= 0 {
 		page = 1
 	}
 	if size <= 0 {
-		size = 10
+		size = defaultSize
 	}
-	list, total, err := th.failRateService.Search(ctx, params.Keyword, page, size)
-	if err != nil {
-		return nil, fmt.Errorf("查询挂科率失败: %w", err)
-	}
-	data, _ := sonic.Marshal(map[string]any{"data": list, "total": total, "page": page, "size": size})
-	return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
+	return page, size
 }
 
-func (th *mcpToolHandlers) handleCountdown(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionCountdown); err != nil {
-		return nil, err
+func (th *mcpToolHandlers) signNotificationContent(item *response.NotificationResponse) {
+	if item == nil || th.imageService == nil {
+		return
 	}
-
-	var params CountdownParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	userID := getUserFromContext(ctx)
-	if userID == 0 {
-		return nil, fmt.Errorf("用户未认证")
-	}
-
-	switch params.Action {
-	case "create":
-		if params.Title == "" || params.TargetDate == "" {
-			return nil, fmt.Errorf("请提供标题和目标日期")
-		}
-		result, err := th.countdownService.CreateCountdown(ctx, userID, &request.CreateCountdownRequest{Title: params.Title, Description: params.Description, TargetDate: params.TargetDate})
-		if err != nil {
-			return nil, fmt.Errorf("创建倒数日失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "list":
-		result, err := th.countdownService.GetCountdowns(ctx, userID)
-		if err != nil {
-			return nil, fmt.Errorf("获取倒数日列表失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "get":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供倒数日ID")
-		}
-		result, err := th.countdownService.GetCountdownByID(ctx, params.ID, userID)
-		if err != nil {
-			return nil, fmt.Errorf("获取倒数日详情失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "update":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供倒数日ID")
-		}
-		var titlePtr, descPtr, datePtr *string
-		if params.Title != "" {
-			titlePtr = &params.Title
-		}
-		if params.Description != "" {
-			descPtr = &params.Description
-		}
-		if params.TargetDate != "" {
-			datePtr = &params.TargetDate
-		}
-		result, err := th.countdownService.UpdateCountdown(ctx, params.ID, userID, &request.UpdateCountdownRequest{Title: titlePtr, Description: descPtr, TargetDate: datePtr})
-		if err != nil {
-			return nil, fmt.Errorf("更新倒数日失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "delete":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供倒数日ID")
-		}
-		if err := th.countdownService.DeleteCountdown(ctx, params.ID, userID); err != nil {
-			return nil, fmt.Errorf("删除倒数日失败: %w", err)
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(`{"message": "删除成功"}`)}}, nil
-	default:
-		return nil, fmt.Errorf("不支持的操作: %s", params.Action)
-	}
+	item.Content = th.imageService.SignMarkdownImages(item.Content)
 }
 
-func (th *mcpToolHandlers) handleStudyTask(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	if err := th.requirePermission(ctx, constant.PermissionStudyTask); err != nil {
-		return nil, err
-	}
+func (th *mcpToolHandlers) registerTools(s *server.MCPServer) {
+	s.AddTool(mcp.NewTool("listHeroes", mcp.WithDescription("列出英雄榜（为项目贡献代码或学习资料的贡献者）"), mcp.WithInputSchema[ListHeroesParams]()), th.handleListHeroes)
+	s.AddTool(mcp.NewTool("notifications", mcp.WithDescription("通知：list/get/categories。详情正文中的本地图片会签发 _ims，可直接拉图。"), mcp.WithInputSchema[NotificationsParams]()), th.handleNotifications)
+	s.AddTool(mcp.NewTool("userProfile", mcp.WithDescription("用户信息：get/update/loginDays/features（昵称、真名、学院、专业、班级、登录天数、可用功能）"), mcp.WithInputSchema[UserProfileParams]()), th.handleUserProfile)
+	s.AddTool(mcp.NewTool("teacherReview", mcp.WithDescription("教师评价：create 提交评价，get 按教师查询，mine 查看我的评价"), mcp.WithInputSchema[TeacherReviewParams]()), th.handleTeacherReview)
+	s.AddTool(mcp.NewTool("getCourseTable", mcp.WithDescription("获取当前用户课程表"), mcp.WithInputSchema[GetCourseTableParams]()), th.handleGetCourseTable)
+	s.AddTool(mcp.NewTool("editCourseCell", mcp.WithDescription("编辑个人课程表中的单个格子"), mcp.WithInputSchema[EditCourseCellParams]()), th.handleEditCourseCell)
+	s.AddTool(mcp.NewTool("courseTable", mcp.WithDescription("课表：get/edit/search/bindCount/updateClass/reset"), mcp.WithInputSchema[CourseTableParams]()), th.handleCourseTable)
+	s.AddTool(mcp.NewTool("queryFailRate", mcp.WithDescription("查询挂科率；不指定课程名则随机返回10条"), mcp.WithInputSchema[QueryFailRateParams]()), th.handleQueryFailRate)
+	s.AddTool(mcp.NewTool("countdown", mcp.WithDescription("倒数日：create/list/get/update/delete"), mcp.WithInputSchema[CountdownParams]()), th.handleCountdown)
+	s.AddTool(mcp.NewTool("meal", mcp.WithDescription("今天吃什么：current 查看当前餐次结果，draw 按校区抽签，history 历史记录，rate 给抽到的菜品评分"), mcp.WithInputSchema[MealParams]()), th.handleMeal)
+	s.AddTool(mcp.NewTool("studyTask", mcp.WithDescription("学习清单：create/list/get/update/delete/stats/completed"), mcp.WithInputSchema[StudyTaskParams]()), th.handleStudyTask)
+	s.AddTool(mcp.NewTool("emptyClassrooms", mcp.WithDescription("查询空教室。semester+slot 必填，可选 week/campus/building"), mcp.WithInputSchema[EmptyClassroomsParams]()), th.handleEmptyClassrooms)
+	s.AddTool(mcp.NewTool("teacherLocations", mcp.WithDescription("找老师：按教师姓名查该学期课表/行踪"), mcp.WithInputSchema[TeacherLocationsParams]()), th.handleTeacherLocations)
+	s.AddTool(mcp.NewTool("auditCourses", mcp.WithDescription("蹭课旁听：按课程关键词查询可旁听课堂"), mcp.WithInputSchema[AuditCoursesParams]()), th.handleAuditCourses)
+	s.AddTool(mcp.NewTool("suggestTeachers", mcp.WithDescription("教师姓名联想"), mcp.WithInputSchema[ScheduleSuggestParams]()), th.handleSuggestTeachers)
+	s.AddTool(mcp.NewTool("suggestCourses", mcp.WithDescription("课程名称联想"), mcp.WithInputSchema[ScheduleSuggestParams]()), th.handleSuggestCourses)
+	s.AddTool(mcp.NewTool("scheduleMeta", mcp.WithDescription("课表索引元数据：学期、当前周、校区/教学楼"), mcp.WithInputSchema[ScheduleMetaParams]()), th.handleScheduleMeta)
+	s.AddTool(mcp.NewTool("materials", mcp.WithDescription("学习资料（不含下载）：list/top/hotWords/search/detail/rate/categories"), mcp.WithInputSchema[MaterialsParams]()), th.handleMaterials)
+	s.AddTool(mcp.NewTool("organizations", mcp.WithDescription("学生组织：list/get"), mcp.WithInputSchema[OrganizationsParams]()), th.handleOrganizations)
+	s.AddTool(mcp.NewTool("dictionaryWord", mcp.WithDescription("词典随机词条"), mcp.WithInputSchema[DictionaryWordParams]()), th.handleDictionaryWord)
+	s.AddTool(mcp.NewTool("points", mcp.WithDescription("积分查询：get/transactions/stats，不含消费"), mcp.WithInputSchema[PointsParams]()), th.handlePoints)
+	s.AddTool(mcp.NewTool("gpaBackup", mcp.WithDescription("绩点计算备份：list/get/create/delete"), mcp.WithInputSchema[GPABackupParams]()), th.handleGPABackup)
+	s.AddTool(mcp.NewTool("systemConfig", mcp.WithDescription("读取公开系统配置。key 仅限 exchangeNotice/testlist/qualificationList/competitionList/majorQA/majorData/majorList/majorExplain/majorNotice/semesters/bygpa/GROUPCHAT"), mcp.WithInputSchema[SystemConfigParams]()), th.handleSystemConfig)
 
-	var params StudyTaskParams
-	if err := req.BindArguments(&params); err != nil {
-		return nil, fmt.Errorf("参数解析失败: %w", err)
-	}
-
-	userID := getUserFromContext(ctx)
-	if userID == 0 {
-		return nil, fmt.Errorf("用户未认证")
-	}
-
-	switch params.Action {
-	case "create":
-		if params.Title == "" {
-			return nil, fmt.Errorf("请提供任务标题")
-		}
-		priority := uint8(2)
-		if params.Priority != nil {
-			priority = *params.Priority
-		}
-		result, err := th.studyTaskService.CreateStudyTask(ctx, userID, &request.CreateStudyTaskRequest{Title: params.Title, Description: params.Description, DueDate: params.DueDate, Priority: priority})
-		if err != nil {
-			return nil, fmt.Errorf("创建学习任务失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "list":
-		page, size := params.Page, params.Size
-		if page <= 0 {
-			page = 1
-		}
-		if size <= 0 {
-			size = 20
-		}
-		result, err := th.studyTaskService.GetStudyTasks(ctx, userID, &request.GetStudyTasksRequest{Page: page, Size: size, Status: params.Status, Priority: params.Priority})
-		if err != nil {
-			return nil, fmt.Errorf("获取学习任务列表失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "get":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供任务ID")
-		}
-		result, err := th.studyTaskService.GetStudyTaskByID(ctx, params.ID, userID)
-		if err != nil {
-			return nil, fmt.Errorf("获取学习任务详情失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "update":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供任务ID")
-		}
-		var titlePtr, descPtr, datePtr *string
-		if params.Title != "" {
-			titlePtr = &params.Title
-		}
-		if params.Description != "" {
-			descPtr = &params.Description
-		}
-		if params.DueDate != "" {
-			datePtr = &params.DueDate
-		}
-		result, err := th.studyTaskService.UpdateStudyTask(ctx, params.ID, userID, &request.UpdateStudyTaskRequest{Title: titlePtr, Description: descPtr, DueDate: datePtr, Priority: params.Priority, Status: params.Status})
-		if err != nil {
-			return nil, fmt.Errorf("更新学习任务失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	case "delete":
-		if params.ID == 0 {
-			return nil, fmt.Errorf("请提供任务ID")
-		}
-		if err := th.studyTaskService.DeleteStudyTask(ctx, params.ID, userID); err != nil {
-			return nil, fmt.Errorf("删除学习任务失败: %w", err)
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(`{"message": "删除成功"}`)}}, nil
-	case "stats":
-		result, err := th.studyTaskService.GetStudyTaskStats(ctx, userID)
-		if err != nil {
-			return nil, fmt.Errorf("获取学习任务统计失败: %w", err)
-		}
-		data, _ := sonic.Marshal(result)
-		return &mcp.CallToolResult{Content: []mcp.Content{mcp.NewTextContent(string(data))}}, nil
-	default:
-		return nil, fmt.Errorf("不支持的操作: %s", params.Action)
-	}
+	s.AddTool(mcp.NewTool("adminReviews", mcp.WithDescription("管理评价：list/approve/reject/delete"), mcp.WithInputSchema[AdminReviewsParams]()), th.handleAdminReviews)
+	s.AddTool(mcp.NewTool("adminCourseTables", mcp.WithDescription("管理课表：list/get/create/update/delete/resetBindCount"), mcp.WithInputSchema[AdminCourseTablesParams]()), th.handleAdminCourseTables)
+	s.AddTool(mcp.NewTool("adminHeroes", mcp.WithDescription("管理英雄榜：create/update/delete/search"), mcp.WithInputSchema[AdminHeroesParams]()), th.handleAdminHeroes)
+	s.AddTool(mcp.NewTool("adminConfig", mcp.WithDescription("管理系统配置：get/create/update/delete/search，不限公开 key"), mcp.WithInputSchema[AdminConfigParams]()), th.handleAdminConfig)
+	s.AddTool(mcp.NewTool("adminFailRates", mcp.WithDescription("管理挂科率：list/get/create/update/delete"), mcp.WithInputSchema[AdminFailRatesParams]()), th.handleAdminFailRates)
+	s.AddTool(mcp.NewTool("adminNotifications", mcp.WithDescription("管理通知：list/get/create/update/delete/publish/publishAdmin/approve/schedule/pin/unpin/stats。详情图片会签发 _ims"), mcp.WithInputSchema[AdminNotificationsParams]()), th.handleAdminNotifications)
+	s.AddTool(mcp.NewTool("adminNotificationCategories", mcp.WithDescription("管理通知分类：create/update"), mcp.WithInputSchema[AdminNotificationCategoriesParams]()), th.handleAdminNotificationCategories)
+	s.AddTool(mcp.NewTool("adminQuestionProjects", mcp.WithDescription("管理刷题项目：list/get/create/update/delete"), mcp.WithInputSchema[AdminQuestionProjectsParams]()), th.handleAdminQuestionProjects)
+	s.AddTool(mcp.NewTool("adminMeals", mcp.WithDescription("管理今天吃什么：list 菜品列表，create 新增菜品，setStatus 启停菜品"), mcp.WithInputSchema[AdminMealsParams]()), th.handleAdminMeals)
+	s.AddTool(mcp.NewTool("adminQuestions", mcp.WithDescription("管理题目：list/get/create/update/delete"), mcp.WithInputSchema[AdminQuestionsParams]()), th.handleAdminQuestions)
+	s.AddTool(mcp.NewTool("adminStats", mcp.WithDescription("管理统计：online/projects/countdowns/studyTasks/gpaBackups/meals"), mcp.WithInputSchema[AdminStatsParams]()), th.handleAdminStats)
+	s.AddTool(mcp.NewTool("adminFeatures", mcp.WithDescription("管理功能开关：list/get/create/update/delete/whitelist/grant/revoke/grantRole/revokeRole。whitelist 返回白名单用户明细"), mcp.WithInputSchema[AdminFeaturesParams]()), th.handleAdminFeatures)
+	s.AddTool(mcp.NewTool("adminOrganizations", mcp.WithDescription("管理组织：list/get/create/update/delete"), mcp.WithInputSchema[AdminOrganizationsParams]()), th.handleAdminOrganizations)
+	s.AddTool(mcp.NewTool("adminUsers", mcp.WithDescription("管理用户：detail/features/kick/ban/unban/setLogin/logoutSession"), mcp.WithInputSchema[AdminUsersParams]()), th.handleAdminUsers)
+	s.AddTool(mcp.NewTool("adminRBAC", mcp.WithDescription("管理角色权限：listRoles/listPermissions/listRolesWithPermissions/createRole/updateRole/createPermission/updateRolePermissions/updateUserRoles/getUserPermissions"), mcp.WithInputSchema[AdminRBACParams]()), th.handleAdminRBAC)
+	s.AddTool(mcp.NewTool("adminMaterials", mcp.WithDescription("管理资料：delete/updateDesc"), mcp.WithInputSchema[AdminMaterialsParams]()), th.handleAdminMaterials)
+	s.AddTool(mcp.NewTool("adminPoints", mcp.WithDescription("管理积分：grant"), mcp.WithInputSchema[AdminPointsParams]()), th.handleAdminPoints)
+	s.AddTool(mcp.NewTool("adminContributions", mcp.WithDescription("管理投稿：review/stats"), mcp.WithInputSchema[AdminContributionsParams]()), th.handleAdminContributions)
+	s.AddTool(mcp.NewTool("adminImages", mcp.WithDescription("管理本地图片：list/get/update/delete/uploadFromBase64（上传走 base64）"), mcp.WithInputSchema[AdminImagesParams]()), th.handleAdminImages)
+	s.AddTool(mcp.NewTool("adminStore", mcp.WithDescription("管理对象存储：list/delete/expired（不含上传）"), mcp.WithInputSchema[AdminStoreParams]()), th.handleAdminStore)
 }

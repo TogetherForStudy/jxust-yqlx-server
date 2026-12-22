@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
@@ -113,6 +114,59 @@ func (s *StatService) GetAllProjectsOnlineCount(ctx context.Context) ([]response
 	}
 
 	return items, nil
+}
+
+// GetMealStats 按推荐发生的北京时间统计人数，跨零点的夜宵按实际使用日期计入。
+func (s *StatService) GetMealStats(ctx context.Context) (*response.MealStatsResponse, error) {
+	if s.db == nil {
+		return nil, apperr.New(constant.StatServiceUnavailable)
+	}
+	db := s.db.WithContext(ctx)
+	stats := response.MealStatsResponse{
+		TopLikes:    []response.MealRankingItem{},
+		TopDislikes: []response.MealRankingItem{},
+	}
+	now := s.db.NowFunc().In(utils.GetChinaLocation())
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+
+	// 驱动以 loc=Local 读写 DATETIME。逐日传入北京时间边界，一次查询返回含零值的各天人数。
+	days := make([]string, constant.MealStatsDays)
+	args := make([]any, 0, len(days)*3)
+	for i := range days {
+		start := today.AddDate(0, 0, -i)
+		days[i] = `SELECT ? AS date, COUNT(DISTINCT user_id) AS user_count
+			FROM meal_draws WHERE created_at >= ? AND created_at < ?`
+		args = append(args, start.Format(time.DateOnly), start, start.AddDate(0, 0, 1))
+	}
+	if err := db.Raw(strings.Join(days, " UNION ALL ")+" ORDER BY date DESC", args...).Scan(&stats.DailyUsers).Error; err != nil {
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("统计每日推荐人数失败: %w", err))
+	}
+
+	var rankings []struct {
+		response.MealRankingItem
+		Rating int8
+	}
+	err := db.Raw(`WITH ranked AS (
+		SELECT meal_id, rating, COUNT(*) AS votes,
+			ROW_NUMBER() OVER (PARTITION BY rating ORDER BY COUNT(*) DESC, meal_id ASC) AS position_in_rank
+		FROM meal_votes WHERE rating IN (1, -1)
+		GROUP BY rating, meal_id
+	)
+	SELECT m.id, m.name, m.campus, m.location, m.enabled, r.rating, r.votes
+	FROM ranked AS r JOIN meals AS m ON m.id = r.meal_id
+	WHERE r.position_in_rank <= ?
+	ORDER BY r.rating DESC, r.position_in_rank`, constant.MealRankingLimit).Scan(&rankings).Error
+	if err != nil {
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询菜品投票排行失败: %w", err))
+	}
+	for _, item := range rankings {
+		if item.Rating == 1 {
+			stats.TopLikes = append(stats.TopLikes, item.MealRankingItem)
+		} else {
+			stats.TopDislikes = append(stats.TopDislikes, item.MealRankingItem)
+		}
+	}
+	return &stats, nil
 }
 
 func (s *StatService) GetCountdownCountsByUser(ctx context.Context, page, pageSize int) ([]response.AdminUserCountStatResponse, int64, error) {

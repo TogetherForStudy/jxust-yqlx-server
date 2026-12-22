@@ -36,4 +36,6 @@ const (
 const (
 	DefaultAccessTokenTTL  = 2 * time.Hour
 	DefaultRefreshTokenTTL = 30 * 24 * time.Hour
+
+	MCPProtocolPath = "/api/mcp"
 )

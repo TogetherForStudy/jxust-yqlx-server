@@ -47,7 +47,7 @@ func NewDatabase(cfg *config.Config) (*gorm.DB, error) {
 }
 
 func AutoMigrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(
+	err := db.AutoMigrate(
 		&models.User{},
 		&models.Role{},
 		&models.Permission{},
@@ -70,6 +70,9 @@ func AutoMigrate(db *gorm.DB) error {
 		&models.S3Data{},
 		&models.StudyTask{},
 		&models.Countdown{},
+		&models.Meal{},
+		&models.MealDraw{},
+		&models.MealVote{},
 		&models.UserContribution{},
 		&models.PointsTransaction{},
 		&models.Notification{},
@@ -88,15 +91,10 @@ func AutoMigrate(db *gorm.DB) error {
 		&models.Dictionary{},
 		&models.Conversation{},
 		&models.ConversationMessage{},
-	); err != nil {
+		&models.MCPToken{},
+	)
+	if err != nil {
 		return err
 	}
-	for _, name := range []string{"academic_semesters", "schedule_offering_teachers"} {
-		if db.Migrator().HasTable(name) {
-			if err := db.Migrator().DropTable(name); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return seedMeals(db)
 }

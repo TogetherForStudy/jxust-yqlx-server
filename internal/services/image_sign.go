@@ -69,6 +69,40 @@ func SignLocalImage(secret, publicBase, uri string, ttl time.Duration, now time.
 	return sign, expireAt, signedURL, nil
 }
 
+var markdownImagePattern = regexp.MustCompile(`(!\[[^\]]*\]\()([^)\s]+)([^)]*\))`)
+
+// SignMarkdownLocalImages 把 Markdown 里的本地图换成带 _ims 的可访问 URL，供 MCP/通知拉图。
+func SignMarkdownLocalImages(secret, publicBase, content string, ttl time.Duration, now time.Time) string {
+	if strings.TrimSpace(content) == "" {
+		return content
+	}
+	return markdownImagePattern.ReplaceAllStringFunc(content, func(match string) string {
+		parts := markdownImagePattern.FindStringSubmatch(match)
+		if len(parts) != 4 {
+			return match
+		}
+		uri, err := NormalizeLocalImageURI(parts[2])
+		if err != nil {
+			return match
+		}
+		base := strings.TrimRight(strings.TrimSpace(publicBase), "/")
+		if strings.TrimSpace(secret) == "" {
+			if base == "" {
+				return match
+			}
+			return parts[1] + base + "/" + path.Base(uri) + parts[3]
+		}
+		sign, _, signedURL, err := SignLocalImage(secret, publicBase, uri, ttl, now)
+		if err != nil {
+			return match
+		}
+		if signedURL != "" {
+			return parts[1] + signedURL + parts[3]
+		}
+		return parts[1] + uri + "?" + constant.ImageSignQueryKey + "=" + sign + parts[3]
+	})
+}
+
 func buildSignedImageURL(publicBase, uri, sign string) string {
 	base := strings.TrimRight(strings.TrimSpace(publicBase), "/")
 	if base == "" {
@@ -80,7 +114,7 @@ func buildSignedImageURL(publicBase, uri, sign string) string {
 
 func VerifyLocalImageSign(secret, uri, sign string, now time.Time) error {
 	if strings.TrimSpace(secret) == "" {
-		return nil
+		return apperr.New(constant.ImageSignSecretMissing)
 	}
 	uri, err := NormalizeLocalImageURI(uri)
 	if err != nil {

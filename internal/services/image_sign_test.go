@@ -55,9 +55,31 @@ func TestSignAndVerifyLocalImage(t *testing.T) {
 	}
 }
 
+func TestSignMarkdownLocalImages(t *testing.T) {
+	secret := "test-secret"
+	hash := strings.Repeat("d", 64) + ".jpg"
+	uri := "/images/" + hash
+	now := time.Unix(1700000000, 0)
+	md := "见图：\n\n![公示](" + uri + ")\n"
+	out := SignMarkdownLocalImages(secret, "https://wx.ntrun.com/images", md, time.Minute, now)
+	if !strings.Contains(out, "https://wx.ntrun.com/images/"+hash+"?"+constant.ImageSignQueryKey+"=") {
+		t.Fatalf("signed markdown: %s", out)
+	}
+	if strings.Contains(out, "]("+uri+")") {
+		t.Fatalf("raw uri still present: %s", out)
+	}
+}
+
 func TestSignLocalImageRequiresSecret(t *testing.T) {
 	_, _, _, err := SignLocalImage("", "https://wx.ntrun.com/images", strings.Repeat("c", 64)+".jpg", 0, time.Now())
 	if err == nil {
+		t.Fatal("expected secret missing")
+	}
+}
+
+func TestVerifyLocalImageSignRequiresSecret(t *testing.T) {
+	uri := "/images/" + strings.Repeat("c", 64) + ".jpg"
+	if err := VerifyLocalImageSign("", uri, "deadbeef1700000000", time.Now()); err == nil {
 		t.Fatal("expected secret missing")
 	}
 }

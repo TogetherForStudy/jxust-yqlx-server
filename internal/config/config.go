@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,10 +42,10 @@ type Config struct {
 	CdnBaseURL       string `yaml:"cdn_base_url" env:"CDN_BASE_URL" envDefault:""`
 
 	// 本地图片：磁盘目录 + 对外 URL。不设 ImageBaseURL 时用 Scheme://Host/images
-	ImageDir         string `yaml:"image_dir" env:"IMAGE_DIR" envDefault:"/opt/gojxust/images"`
-	ImageBaseURL     string `yaml:"image_base_url" env:"IMAGE_BASE_URL" envDefault:""`
-	ImageMaxBytes    int64  `yaml:"image_max_bytes" env:"IMAGE_MAX_BYTES" envDefault:"5242880"`
-	ImageSignSecret  string `yaml:"image_sign_secret" env:"IMAGE_SIGN_SECRET" envDefault:""`
+	ImageDir        string `yaml:"image_dir" env:"IMAGE_DIR" envDefault:"/opt/gojxust/images"`
+	ImageBaseURL    string `yaml:"image_base_url" env:"IMAGE_BASE_URL" envDefault:""`
+	ImageMaxBytes   int64  `yaml:"image_max_bytes" env:"IMAGE_MAX_BYTES" envDefault:"5242880"`
+	ImageSignSecret string `yaml:"image_sign_secret" env:"IMAGE_SIGN_SECRET" envDefault:""`
 
 	// Tencent CLS 配置
 	ClsEnable    bool   `yaml:"cls_enable" env:"CLS_ENABLE" envDefault:"false"`
@@ -59,6 +60,10 @@ type Config struct {
 	// For minio signature and correct reverse proxy configuration
 	Host   string `yaml:"host" env:"HOST" envDefault:"localhost:8085"` // The port is usually the same as the ServerPort.
 	Scheme string `yaml:"scheme" env:"SCHEME" envDefault:"http"`
+
+	// MCP 对外域名。配置后 /api/mcp 只在该 Host 上提供，业务 API 域名不再暴露 MCP。
+	MCPHost   string `yaml:"mcp_host" env:"MCP_HOST" envDefault:""`
+	MCPScheme string `yaml:"mcp_scheme" env:"MCP_SCHEME" envDefault:""`
 }
 
 // GlobalConfig is a singleton instance of Config that can be accessed globally.
@@ -146,4 +151,31 @@ func load[T any](cfg *T) error {
 		return fmt.Errorf("failed to parse environment variables: %w", err)
 	}
 	return nil
+}
+
+// MCPEndpointURL 外部 MCP 客户端应使用的 Streamable HTTP 地址。
+// 配置了 MCP_HOST 时走独立域名；未配置时回落到业务 HOST（本地开发）。
+func (c *Config) MCPEndpointURL() string {
+	if c == nil {
+		return "http://localhost/api/mcp"
+	}
+	host := strings.TrimSpace(c.MCPHost)
+	scheme := strings.TrimSpace(c.MCPScheme)
+	if host == "" {
+		host = strings.TrimSpace(c.Host)
+	}
+	if scheme == "" {
+		if strings.TrimSpace(c.MCPHost) != "" {
+			scheme = "https"
+		} else {
+			scheme = strings.TrimSpace(c.Scheme)
+		}
+	}
+	if scheme == "" {
+		scheme = "http"
+	}
+	if host == "" {
+		host = "localhost"
+	}
+	return scheme + "://" + host + "/api/mcp"
 }

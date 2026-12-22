@@ -29,12 +29,6 @@ INSERT IGNORE INTO `permissions` (`permission_tag`, `name`, `description`, `crea
 ('question.project.manage', '题库项目管理', '', NOW(), NOW()),
 ('question.manage', '题目管理', '', NOW(), NOW());
 
--- 旧的 schedule.query 已拆成三个独立权限
-DELETE FROM `role_permissions` WHERE `permission_id` IN (
-    SELECT `id` FROM `permissions` WHERE `permission_tag` = 'schedule.query'
-);
-DELETE FROM `permissions` WHERE `permission_tag` = 'schedule.query';
-
 -- 绑定基础用户权限
 INSERT IGNORE INTO `role_permissions` (`role_id`, `permission_id`, `created_at`, `updated_at`)
 SELECT 
