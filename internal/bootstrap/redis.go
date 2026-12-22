@@ -41,20 +41,37 @@ func InitRedisCache(cfg *config.Config) {
 	logger.Infof("Redis cache initialized successfully, idempotency feature enabled")
 }
 
-// InitProjectRedisData 将项目相关的热数据从数据库同步到Redis中，
-// 包括每个活跃项目的用户集合和刷题次数统计。
-// 使用批量查询（2 次 DB 查询覆盖所有项目），避免 N+1 问题。
+const redisSAddChunkSize = 2000
+
+// InitProjectRedisDataAsync 在后台回填刷题热数据，不挡住 HTTP 端口。
+func InitProjectRedisDataAsync(db *gorm.DB) {
+	if db == nil || cache.GlobalCache == nil {
+		return
+	}
+	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				logger.Errorf("project redis warmup panic: %v", rec)
+			}
+		}()
+		InitProjectRedisData(db)
+	}()
+}
+
+// InitProjectRedisData 将缺失的项目热数据从数据库补进 Redis。
+// project:usage:{id} 已存在则跳过该项目（重启 apiserver 不会清 Redis，运行中 Incr 是准的）。
+// 不删除已有键，避免覆盖启动后已经打进来的计数。
 func InitProjectRedisData(db *gorm.DB) {
 	if cache.GlobalCache == nil {
 		return
 	}
 
+	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	logger.Info("Initializing project Redis data from database...")
 
-	// 1. 加载所有活跃项目 ID（带重试）
 	var projects []models.QuestionProject
 	const maxRetries = 3
 	for i := 0; i < maxRetries; i++ {
@@ -81,38 +98,83 @@ func InitProjectRedisData(db *gorm.DB) {
 		projectIDs[i] = p.ID
 	}
 
-	// 2. 批量查询所有活跃项目的用户集合（1 次 DB 查询替代 N 次）
-	projectUserSets := syncProjectUserSets(ctx, db, projectIDs)
+	missing := projectsMissingUsageKeys(ctx, cache.GlobalCache, projectIDs)
+	cached := len(projectIDs) - len(missing)
+	logger.Infof("project redis warmup: %d active, %d already cached, %d to backfill", len(projectIDs), cached, len(missing))
+	if len(missing) == 0 {
+		logger.Infof("project redis warmup skipped, keys already present (%s)", time.Since(start).Truncate(time.Millisecond))
+		return
+	}
 
-	// 3. 批量查询所有活跃项目的刷题次数（1 次 DB 查询替代 N 次）
-	projectUsageCounts := syncProjectUsageCounts(ctx, db, projectIDs)
+	projectUserSets := syncProjectUserSets(ctx, db, missing)
+	projectUsageCounts := syncProjectUsageCounts(ctx, db, missing)
 
-	// 4. 写入 Redis
 	noExpiration := time.Duration(0)
-	for _, projectID := range projectIDs {
+	for _, projectID := range missing {
 		userSetKey := fmt.Sprintf("project:users:%d", projectID)
 		usageKey := fmt.Sprintf("project:usage:%d", projectID)
 
-		// 用户集合
-		_ = cache.GlobalCache.Delete(ctx, userSetKey)
-		if userIDs, ok := projectUserSets[projectID]; ok && len(userIDs) > 0 {
-			members := make([]interface{}, len(userIDs))
-			for i, uid := range userIDs {
-				members[i] = strconv.FormatUint(uint64(uid), 10)
-			}
-			if _, err := cache.GlobalCache.SAdd(ctx, userSetKey, members...); err != nil {
+		if userIDs := projectUserSets[projectID]; len(userIDs) > 0 {
+			if err := saddUserIDs(ctx, userSetKey, userIDs); err != nil {
 				logger.Warnf("Failed to populate user set for project %d: %v", projectID, err)
 			}
 		}
 
-		// 刷题次数
+		exists, err := cache.GlobalCache.Exists(ctx, usageKey)
+		if err != nil {
+			logger.Warnf("Failed to check usage key for project %d: %v", projectID, err)
+			continue
+		}
+		if exists {
+			continue
+		}
 		usageCount := projectUsageCounts[projectID]
 		if err := cache.GlobalCache.Set(ctx, usageKey, strconv.FormatInt(usageCount, 10), &noExpiration); err != nil {
 			logger.Warnf("Failed to set usage count for project %d: %v", projectID, err)
 		}
 	}
 
-	logger.Infof("Project Redis data initialized for %d projects", len(projects))
+	logger.Infof("project redis warmup backfilled %d projects in %s", len(missing), time.Since(start).Truncate(time.Millisecond))
+}
+
+type keyExistence interface {
+	Exists(ctx context.Context, key string) (bool, error)
+}
+
+func projectsMissingUsageKeys(ctx context.Context, ca keyExistence, ids []uint) []uint {
+	if ca == nil || len(ids) == 0 {
+		return nil
+	}
+	missing := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		ok, err := ca.Exists(ctx, fmt.Sprintf("project:usage:%d", id))
+		if err != nil {
+			logger.Warnf("Failed to check usage key for project %d: %v", id, err)
+			missing = append(missing, id)
+			continue
+		}
+		if !ok {
+			missing = append(missing, id)
+		}
+	}
+	return missing
+}
+
+func saddUserIDs(ctx context.Context, key string, userIDs []uint) error {
+	for i := 0; i < len(userIDs); i += redisSAddChunkSize {
+		end := i + redisSAddChunkSize
+		if end > len(userIDs) {
+			end = len(userIDs)
+		}
+		members := make([]interface{}, end-i)
+		for j, uid := range userIDs[i:end] {
+			members[j] = strconv.FormatUint(uint64(uid), 10)
+		}
+		if _, err := cache.GlobalCache.SAdd(ctx, key, members...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // syncProjectUserSets 批量查询所有活跃项目的用户集合。
@@ -139,9 +201,9 @@ func syncProjectUserSets(ctx context.Context, db *gorm.DB, projectIDs []uint) ma
 	return result
 }
 
-// syncProjectUsageCounts 批量查询所有活跃项目的刷题总次数。
-// 一次 JOIN + GROUP BY 替代原来的 N 次独立查询。
-// idx_user_question_usages_question_id 索引保证 JOIN 走索引。
+// syncProjectUsageCounts 按项目汇总刷题次数。
+// INNER JOIN 从 usages 出发，避免 LEFT JOIN 对无记录题目做空探测。
+// 调用方已把 result 预置为 0，没有 usage 的项目保持 0。
 func syncProjectUsageCounts(ctx context.Context, db *gorm.DB, projectIDs []uint) map[uint]int64 {
 	result := make(map[uint]int64, len(projectIDs))
 	// 初始化所有项目为 0
@@ -154,10 +216,10 @@ func syncProjectUsageCounts(ctx context.Context, db *gorm.DB, projectIDs []uint)
 		Total     int64
 	}
 	var rows []row
-	if err := db.WithContext(ctx).Table("questions q").
-		Select("q.project_id, COALESCE(SUM(uq.study_count + uq.practice_count), 0) AS total").
-		Joins("LEFT JOIN user_question_usages uq ON uq.question_id = q.id").
-		Where("q.project_id IN ? AND q.is_active = ?", projectIDs, true).
+	if err := db.WithContext(ctx).Table("user_question_usages uq").
+		Select("q.project_id, SUM(uq.study_count + uq.practice_count) AS total").
+		Joins("INNER JOIN questions q ON q.id = uq.question_id").
+		Where("q.is_active = ? AND q.project_id IN ?", true, projectIDs).
 		Group("q.project_id").
 		Scan(&rows).Error; err != nil {
 		logger.Warnf("Failed to load project usage counts: %v", err)

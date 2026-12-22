@@ -172,6 +172,8 @@ func (s *CourseTableService) ResetUserBindCount(ctx context.Context, targetUserI
 		Update("bind_count", 0).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("重置绑定次数失败: %w", err))
 	}
+
+	s.removeCourseTableBindLimitRecord(ctx, targetUserID)
 	return nil
 }
 

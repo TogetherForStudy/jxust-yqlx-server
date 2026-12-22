@@ -1,6 +1,6 @@
 module github.com/TogetherForStudy/jxust-yqlx-server
 
-go 1.26.3
+go 1.27.3
 
 require (
 	github.com/bytedance/sonic v1.15.1

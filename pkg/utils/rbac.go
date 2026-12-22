@@ -8,7 +8,25 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// getGinContext 从 context.Context 中提取 *gin.Context
+type rbacContextKey struct{ name string }
+
+var (
+	rbacRolesKey = rbacContextKey{"user_roles"}
+	rbacPermsKey = rbacContextKey{"user_permissions"}
+	rbacAdminKey = rbacContextKey{"is_admin"}
+)
+
+// WithRBAC 把角色/权限快照写入标准 context，供 MCP 等非 Gin 调用链使用。
+func WithRBAC(ctx context.Context, roles, permissions []string, isAdmin bool) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx = context.WithValue(ctx, rbacRolesKey, roles)
+	ctx = context.WithValue(ctx, rbacPermsKey, permissions)
+	ctx = context.WithValue(ctx, rbacAdminKey, isAdmin)
+	return ctx
+}
+
 func getGinContext(ctx context.Context) *gin.Context {
 	if c, ok := ctx.(*gin.Context); ok {
 		return c
@@ -16,16 +34,16 @@ func getGinContext(ctx context.Context) *gin.Context {
 	return nil
 }
 
-// GetUserRoles 从 context 中获取用户角色信息
 func GetUserRoles(ctx context.Context) []string {
-	c := getGinContext(ctx)
-	if c == nil {
-		return nil
-	}
-	if roles, ok := c.Get("user_roles"); ok {
-		if roleList, ok := roles.([]string); ok {
-			return roleList
+	if c := getGinContext(ctx); c != nil {
+		if roles, ok := c.Get("user_roles"); ok {
+			if roleList, ok := roles.([]string); ok {
+				return roleList
+			}
 		}
+	}
+	if roles, ok := ctx.Value(rbacRolesKey).([]string); ok {
+		return roles
 	}
 	return nil
 }
@@ -38,29 +56,29 @@ func HasUserRole(ctx context.Context, role string) bool {
 
 // IsAdmin 检查 context 中的用户是否是管理员
 func IsAdmin(ctx context.Context) bool {
-	c := getGinContext(ctx)
-	if c == nil {
-		return false
-	}
-	if isAdmin, ok := c.Get("is_admin"); ok {
-		if admin, ok := isAdmin.(bool); ok {
-			return admin
+	if c := getGinContext(ctx); c != nil {
+		if isAdmin, ok := c.Get("is_admin"); ok {
+			if admin, ok := isAdmin.(bool); ok {
+				return admin
+			}
 		}
 	}
-	// 如果没有显式设置，检查是否包含 admin 角色
+	if isAdmin, ok := ctx.Value(rbacAdminKey).(bool); ok {
+		return isAdmin
+	}
 	return HasUserRole(ctx, constant.RoleTagAdmin)
 }
 
-// GetUserPermissions 从 context 中获取用户权限信息
 func GetUserPermissions(ctx context.Context) []string {
-	c := getGinContext(ctx)
-	if c == nil {
-		return nil
-	}
-	if permissions, ok := c.Get("user_permissions"); ok {
-		if permList, ok := permissions.([]string); ok {
-			return permList
+	if c := getGinContext(ctx); c != nil {
+		if permissions, ok := c.Get("user_permissions"); ok {
+			if permList, ok := permissions.([]string); ok {
+				return permList
+			}
 		}
+	}
+	if permissions, ok := ctx.Value(rbacPermsKey).([]string); ok {
+		return permissions
 	}
 	return nil
 }

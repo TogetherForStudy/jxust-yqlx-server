@@ -30,10 +30,11 @@ import (
 var backofficeRoleTags = []string{constant.RoleTagAdmin, constant.RoleTagOperator}
 
 type AuthService struct {
-	db    *gorm.DB
-	cfg   *config.Config
-	rbac  *RBACService
-	cache cache.Cache
+	db        *gorm.DB
+	cfg       *config.Config
+	rbac      *RBACService
+	cache     cache.Cache
+	mcpTokens *MCPTokenService
 }
 
 type authSessionRecord struct {
@@ -48,6 +49,23 @@ func NewAuthService(db *gorm.DB, cfg *config.Config, rbac *RBACService, ca cache
 		rbac:  rbac,
 		cache: ca,
 	}
+}
+
+func (s *AuthService) SetMCPTokenService(tokens *MCPTokenService) {
+	if s == nil {
+		return
+	}
+	s.mcpTokens = tokens
+}
+
+func (s *AuthService) revokeMCPTokens(ctx context.Context, userID uint) error {
+	if s == nil || s.mcpTokens == nil {
+		return nil
+	}
+	if _, err := s.mcpTokens.RevokeAll(ctx, userID); err != nil {
+		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("撤销 MCP Token 失败: %w", err))
+	}
+	return nil
 }
 
 // AdminLogin 后台手机号密码登录
@@ -913,6 +931,9 @@ func (s *AuthService) KickUser(ctx context.Context, operatorUserID, targetUserID
 	if err != nil {
 		return deleted, err
 	}
+	if err := s.revokeMCPTokens(ctx, targetUserID); err != nil {
+		return deleted, err
+	}
 
 	logger.InfoCtx(ctx, map[string]any{
 		"action":                "auth_admin_kick",
@@ -932,6 +953,9 @@ func (s *AuthService) BanUser(ctx context.Context, operatorUserID, targetUserID 
 
 	deleted, err := s.revokeAllSessions(ctx, targetUserID)
 	if err != nil {
+		return deleted, err
+	}
+	if err := s.revokeMCPTokens(ctx, targetUserID); err != nil {
 		return deleted, err
 	}
 

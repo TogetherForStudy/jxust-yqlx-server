@@ -15,7 +15,7 @@ func TestParseSemestersConfig(t *testing.T) {
 	if cfg.Current != "2026-2027-1" {
 		t.Fatalf("current=%s", cfg.Current)
 	}
-	entry, ok := cfg.CurrentEntry()
+	entry, ok := cfg.Find(cfg.Current)
 	if !ok || entry.Weeks != 20 || entry.StartDate != "2026-08-31" {
 		t.Fatalf("entry=%+v ok=%v", entry, ok)
 	}

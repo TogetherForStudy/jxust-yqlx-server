@@ -28,6 +28,27 @@ func (h *CourseTableHandler) AdminListCourseTables(c *gin.Context) {
 	helper.PageSuccessResponse(c, items, total, req.Page, req.PageSize)
 }
 
+func (h *CourseTableHandler) AdminListBindLimitRecords(c *gin.Context) {
+	var req request.AdminListBindLimitRecordsRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		helper.HandleErrCode(c, constant.CommonBadRequest)
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 20
+	}
+
+	items, total, err := h.courseTableService.ListCourseTableBindLimitRecords(c.Request.Context(), &req)
+	if err != nil {
+		helper.HandleError(c, err)
+		return
+	}
+	helper.PageSuccessResponse(c, items, total, req.Page, req.PageSize)
+}
+
 func (h *CourseTableHandler) AdminGetCourseTableByID(c *gin.Context) {
 	var req struct {
 		ID uint `uri:"id" binding:"required"`

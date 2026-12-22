@@ -52,13 +52,6 @@ func (c SemestersConfig) Find(id string) (SemesterEntry, bool) {
 	return SemesterEntry{}, false
 }
 
-func (c SemestersConfig) CurrentEntry() (SemesterEntry, bool) {
-	if item, ok := c.Find(c.Current); ok {
-		return item, true
-	}
-	return SemesterEntry{}, false
-}
-
 func (e SemesterEntry) StartTime() (*time.Time, error) {
 	if e.StartDate == "" {
 		return nil, nil

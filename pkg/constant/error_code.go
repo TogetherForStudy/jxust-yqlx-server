@@ -207,8 +207,14 @@ const (
 	ScheduleIndexWeekRequired ResCode = 38002
 	ScheduleIndexWeekInvalid  ResCode = 38003
 	ScheduleIndexSlotInvalid  ResCode = 38004
-	ScheduleIndexImportEmpty  ResCode = 38005
 	ScheduleIndexQueryFailed  ResCode = 38006
+)
+
+// 39xxx: MCP Token
+const (
+	MCPTokenInvalid      ResCode = 39001
+	MCPTokenLimitReached ResCode = 39002
+	MCPTokenNotFound     ResCode = 39003
 )
 
 var ErrorMetaMap = map[ResCode]ErrorMeta{
@@ -262,7 +268,7 @@ var ErrorMetaMap = map[ResCode]ErrorMeta{
 	CourseTableScheduleNotFound:         {HTTPStatus: http.StatusNotFound, Message: "未找到该班级在指定学期的课程表"},
 	CourseTableClassNotFound:            {HTTPStatus: http.StatusNotFound, Message: "指定的班级不存在"},
 	CourseTablePersonalScheduleNotFound: {HTTPStatus: http.StatusNotFound, Message: "未找到个人课表数据"},
-	CourseTableBindLimitReached:         {HTTPStatus: http.StatusConflict, Message: "仅可绑定2次"},
+	CourseTableBindLimitReached:         {HTTPStatus: http.StatusConflict, Message: "仅可绑定2次，请将账号发送给客服申请重置绑定次数"},
 	FeatureNotFound:                     {HTTPStatus: http.StatusNotFound, Message: "功能不存在"},
 	FeatureIdentifierExists:             {HTTPStatus: http.StatusConflict, Message: "功能标识已存在"},
 	HeroNameExists:                      {HTTPStatus: http.StatusConflict, Message: "名称已存在"},
@@ -321,8 +327,10 @@ var ErrorMetaMap = map[ResCode]ErrorMeta{
 	ScheduleIndexWeekRequired:           {HTTPStatus: http.StatusBadRequest, Message: "请指定周次，或先配置学期起始日期"},
 	ScheduleIndexWeekInvalid:            {HTTPStatus: http.StatusBadRequest, Message: "周次无效"},
 	ScheduleIndexSlotInvalid:            {HTTPStatus: http.StatusBadRequest, Message: "节次格子无效"},
-	ScheduleIndexImportEmpty:            {HTTPStatus: http.StatusBadRequest, Message: "没有可导入的课表数据"},
 	ScheduleIndexQueryFailed:            {HTTPStatus: http.StatusInternalServerError, Message: "课表索引查询失败"},
+	MCPTokenInvalid:                     {HTTPStatus: http.StatusUnauthorized, Message: "无效或已撤销的 MCP Token"},
+	MCPTokenLimitReached:                {HTTPStatus: http.StatusConflict, Message: "MCP Token 数量已达上限"},
+	MCPTokenNotFound:                    {HTTPStatus: http.StatusNotFound, Message: "MCP Token 不存在"},
 }
 
 func LookupErrorMeta(code ResCode) (ErrorMeta, bool) {

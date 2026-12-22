@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// ZMember 有序集合成员及其分值
+type ZMember struct {
+	Member string
+	Score  float64
+}
+
 type Cache interface {
 	Get(ctx context.Context, key string) (string, error)
 	Set(ctx context.Context, key string, value string, expiration *time.Duration) error
@@ -47,6 +53,8 @@ type Cache interface {
 	ZCount(ctx context.Context, key string, min, max float64) (int64, error)
 	// ZRangeByScore 获取有序集合中 score 在指定范围内的成员
 	ZRangeByScore(ctx context.Context, key string, min, max float64) ([]string, error)
+	// ZRangeByScoreWithScores 获取有序集合中 score 在指定范围内的成员及其分值
+	ZRangeByScoreWithScores(ctx context.Context, key string, min, max float64) ([]ZMember, error)
 	// ZRem 从有序集合中移除成员
 	ZRem(ctx context.Context, key string, members ...interface{}) (int64, error)
 	// ZRemRangeByScore 移除有序集合中 score 在指定范围内的成员

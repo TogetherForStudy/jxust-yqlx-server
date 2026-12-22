@@ -20,15 +20,6 @@ const (
 	RoomKindOther   int8 = 4 // 其他
 )
 
-const (
-	CampusHongqi       = "红旗校区"
-	CampusSanjiangWest = "三江西园"
-	CampusSanjiangEast = "三江东园"
-	CampusNanchang     = "南昌校区"
-	CampusXinfeng      = "产业学院（信丰）"
-	CampusPending      = "待确认"
-)
-
 func RoomKindName(kind int8) string {
 	switch kind {
 	case RoomKindLecture:

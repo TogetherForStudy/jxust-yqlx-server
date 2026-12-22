@@ -7,6 +7,7 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
 
@@ -16,12 +17,14 @@ import (
 )
 
 type CourseTableService struct {
-	db *gorm.DB
+	db    *gorm.DB
+	cache cache.Cache
 }
 
-func NewCourseTableService(db *gorm.DB) *CourseTableService {
+func NewCourseTableService(db *gorm.DB, ca cache.Cache) *CourseTableService {
 	return &CourseTableService{
-		db: db,
+		db:    db,
+		cache: ca,
 	}
 }
 
@@ -47,51 +50,53 @@ func (s *CourseTableService) GetUserCourseTableWithVersion(ctx context.Context, 
 	}
 
 	// 获取最新的数据修改时间和数据
-	latestModified, courseData, classID, err := s.getLatestCourseData(ctx, userID, user.ClassID, semester)
+	latestModified, courseData, classID, hasPersonalSchedule, err := s.getLatestCourseData(ctx, userID, user.ClassID, semester)
 	if err != nil {
 		return nil, err
 	}
 
-	// 检查客户端数据是否为最新
-	if clientLastModified != nil && *clientLastModified >= latestModified {
+	// 重置个人课表后班级课表的时间戳可能更早，只有版本相等时才能复用缓存。
+	if clientLastModified != nil && *clientLastModified == latestModified {
 		return &response.CourseTableResponse{
-			ClassID:      classID,
-			Semester:     semester,
-			LastModified: latestModified,
-			HasChanges:   false,
+			ClassID:             classID,
+			Semester:            semester,
+			LastModified:        latestModified,
+			HasChanges:          false,
+			HasPersonalSchedule: hasPersonalSchedule,
 		}, nil
 	}
 
 	// 返回完整数据
 	return &response.CourseTableResponse{
-		ClassID:      classID,
-		Semester:     semester,
-		CourseData:   courseData,
-		LastModified: latestModified,
-		HasChanges:   true,
+		ClassID:             classID,
+		Semester:            semester,
+		CourseData:          courseData,
+		LastModified:        latestModified,
+		HasChanges:          true,
+		HasPersonalSchedule: hasPersonalSchedule,
 	}, nil
 }
 
-// getLatestCourseData 获取最新课程数据和修改时间
-func (s *CourseTableService) getLatestCourseData(ctx context.Context, userID uint, classID, semester string) (int64, datatypes.JSON, string, error) {
+// getLatestCourseData 获取最新课程数据、修改时间及是否有个人课表
+func (s *CourseTableService) getLatestCourseData(ctx context.Context, userID uint, classID, semester string) (int64, datatypes.JSON, string, bool, error) {
 	// 优先检查用户个性化课表
 	var userSchedule models.ScheduleUser
 	if err := s.db.WithContext(ctx).Where("user_id = ? AND class_id = ? AND semester = ?", userID, classID, semester).First(&userSchedule).Error; err == nil {
-		return userSchedule.UpdatedAt.Unix(), userSchedule.Schedule, userSchedule.ClassID, nil
+		return userSchedule.UpdatedAt.Unix(), userSchedule.Schedule, userSchedule.ClassID, true, nil
 	} else if err != gorm.ErrRecordNotFound {
-		return 0, nil, "", apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询用户个性课表失败: %w", err))
+		return 0, nil, "", false, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询用户个性课表失败: %w", err))
 	}
 
 	// 查询班级默认课表
 	var courseTable models.CourseTable
 	if err := s.db.WithContext(ctx).Where("class_id = ? AND semester = ?", classID, semester).First(&courseTable).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return 0, nil, "", apperr.New(constant.CourseTableScheduleNotFound)
+			return 0, nil, "", false, apperr.New(constant.CourseTableScheduleNotFound)
 		}
-		return 0, nil, "", apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询课程表失败: %w", err))
+		return 0, nil, "", false, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询课程表失败: %w", err))
 	}
 
-	return courseTable.UpdatedAt.Unix(), courseTable.CourseData, courseTable.ClassID, nil
+	return courseTable.UpdatedAt.Unix(), courseTable.CourseData, courseTable.ClassID, false, nil
 }
 
 // EditUserCourseCell 编辑用户课程表的单个格子（1-35）
@@ -255,8 +260,15 @@ func (s *CourseTableService) UpdateUserClass(ctx context.Context, userID uint, c
 				bindCount = br.BindCount
 			}
 			if bindCount >= 2 {
+				if user.ClassID != classID {
+					s.recordCourseTableBindLimitTrigger(ctx, userID)
+				}
+				account := user.StudentID
+				if account == "" {
+					account = fmt.Sprintf("%d", userID)
+				}
 				err := apperr.New(constant.CourseTableBindLimitReached)
-				err.Message = fmt.Sprintf("账号（%d）被限制仅能绑定2次，如需重置请联系客服", userID)
+				err.Message = fmt.Sprintf("账号（%s）被限制仅能绑定2次，请将账号发送给客服申请重置绑定次数", account)
 				return err
 			}
 		}

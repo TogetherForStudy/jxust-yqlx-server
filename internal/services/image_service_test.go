@@ -106,3 +106,32 @@ func TestResolveImagePublicBase(t *testing.T) {
 		t.Fatalf("override got %s", got)
 	}
 }
+
+func TestAllowUnsignedServe(t *testing.T) {
+	dir := t.TempDir()
+	debug := NewImageService(nil, &config.Config{
+		Runtime:  config.Runtime{GinMode: "debug"},
+		ImageDir: dir,
+	})
+	if !debug.AllowUnsignedServe() {
+		t.Fatal("debug without secret should allow unsigned serve")
+	}
+	release := NewImageService(nil, &config.Config{
+		Runtime:  config.Runtime{GinMode: "release"},
+		ImageDir: dir,
+	})
+	if release.AllowUnsignedServe() {
+		t.Fatal("release without secret must not allow unsigned serve")
+	}
+	if release.SignRequired() {
+		t.Fatal("empty secret is not sign-required")
+	}
+	signed := NewImageService(nil, &config.Config{
+		Runtime:         config.Runtime{GinMode: "release"},
+		ImageDir:        dir,
+		ImageSignSecret: "s",
+	})
+	if signed.AllowUnsignedServe() || !signed.SignRequired() {
+		t.Fatal("configured secret must require sign")
+	}
+}

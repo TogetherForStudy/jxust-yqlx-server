@@ -382,6 +382,7 @@ curl http://localhost:8085/api/v0/chat/conversations/1/export \
    - 完善工具调用审计与管理后台可观测性
    - 增加更多 gojxust 内置 MCP 工具
    - 支持用户自定义 MCP client
+   - 对外 MCP：`POST /api/v0/mcp/tokens` 签发 Token，客户端连接 `MCP_HOST` 上的 `/api/mcp`（不是业务 API 域名）
 
 4. **高级功能**
    - 自动生成对话标题

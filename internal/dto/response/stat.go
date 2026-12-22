@@ -27,3 +27,23 @@ type AdminUserCountStatResponse struct {
 	UserID uint  `json:"user_id"`
 	Count  int64 `json:"count"`
 }
+
+type MealDailyUsers struct {
+	Date      string `json:"date"`
+	UserCount int64  `json:"user_count"`
+}
+
+type MealRankingItem struct {
+	ID       uint   `json:"id"`
+	Name     string `json:"name"`
+	Campus   string `json:"campus"`
+	Location string `json:"location"`
+	Enabled  bool   `json:"enabled"`
+	Votes    int64  `json:"votes"`
+}
+
+type MealStatsResponse struct {
+	DailyUsers  []MealDailyUsers  `json:"daily_users"`
+	TopLikes    []MealRankingItem `json:"top_likes"`
+	TopDislikes []MealRankingItem `json:"top_dislikes"`
+}

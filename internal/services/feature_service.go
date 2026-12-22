@@ -499,6 +499,37 @@ func (s *FeatureService) GetEnabledProjectFeatures(ctx context.Context) (map[str
 	return set, nil
 }
 
+// MissingFeatures 返回 keys 中在 features 表里查不到记录的标识（不含软删除记录）。
+// 用途：启动时校验代码引用的功能开关是否已建记录——记录缺失时 IsFeatureEnabled 返回 false，
+// 门控会静默失效，需要在启动日志里暴露。
+func (s *FeatureService) MissingFeatures(ctx context.Context, keys ...string) ([]string, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+
+	var existing []string
+	err := s.db.WithContext(ctx).
+		Model(&models.Feature{}).
+		Where("feature_key IN ?", keys).
+		Pluck("feature_key", &existing).Error
+	if err != nil {
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("校验功能开关失败: %w", err))
+	}
+
+	found := make(map[string]bool, len(existing))
+	for _, key := range existing {
+		found[key] = true
+	}
+
+	var missing []string
+	for _, key := range keys {
+		if !found[key] {
+			missing = append(missing, key)
+		}
+	}
+	return missing, nil
+}
+
 // GetUserIDsByFeature 查询某功能已授权的用户ID列表
 func (s *FeatureService) GetUserIDsByFeature(ctx context.Context, featureKey string) ([]uint, error) {
 	feature, err := s.GetFeature(ctx, featureKey)

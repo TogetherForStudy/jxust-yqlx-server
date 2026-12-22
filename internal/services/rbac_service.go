@@ -89,12 +89,14 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 		{PermissionTag: constant.PermissionPomodoro, Name: "番茄钟", Description: ""},
 		{PermissionTag: constant.PermissionDictionary, Name: "每日一词", Description: ""},
 		{PermissionTag: constant.PermissionChatStudy, Name: "学习对话", Description: ""},
+		{PermissionTag: constant.PermissionMCPToken, Name: "MCP Token", Description: "签发与管理对外 MCP Token"},
 		{PermissionTag: constant.PermissionOrganizationGet, Name: "组织查询", Description: ""},
 		{PermissionTag: constant.PermissionNotificationGet, Name: "通知查看", Description: ""},
 
 		{PermissionTag: constant.PermissionReviewManage, Name: "点评管理", Description: ""},
 		{PermissionTag: constant.PermissionCourseTableManage, Name: "课表管理", Description: ""},
 		{PermissionTag: constant.PermissionHeroManage, Name: "英雄榜管理", Description: ""},
+		{PermissionTag: constant.PermissionMealManage, Name: "今天吃什么管理", Description: "管理菜品和查看反馈统计"},
 		{PermissionTag: constant.PermissionConfigManage, Name: "配置管理", Description: ""},
 		{PermissionTag: constant.PermissionContributionManage, Name: "投稿管理", Description: ""},
 		{PermissionTag: constant.PermissionNotificationGetAdmin, Name: "通知后台查看", Description: ""},
@@ -153,18 +155,15 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 			constant.PermissionPomodoro,
 			constant.PermissionDictionary,
 			constant.PermissionChatStudy,
+			constant.PermissionMCPToken,
 			constant.PermissionOrganizationGet,
 		},
 		constant.RoleTagUserActive: {
 			constant.PermissionCourseTableClassUpdateAll,
-			constant.PermissionScheduleTeacherLocation,
 		},
-		constant.RoleTagUserVerified: {
-			constant.PermissionScheduleTeacherLocation,
-		},
+		constant.RoleTagUserVerified: {},
 		// 运营：
 		constant.RoleTagOperator: {
-			constant.PermissionScheduleTeacherLocation,
 			constant.PermissionContributionManage,
 			constant.PermissionNotificationGetAdmin,
 			constant.PermissionNotificationCreate,
@@ -173,7 +172,6 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 			constant.PermissionNotificationApprove,
 			constant.PermissionNotificationSchedule,
 			constant.PermissionImageUpload,
-			constant.PermissionImageSign,
 		},
 		// 管理：拥有全部权限
 		constant.RoleTagAdmin: allPermissionTags,
@@ -225,36 +223,8 @@ func (s *RBACService) SeedDefaults(ctx context.Context) error {
 		}
 	}
 
-	if err := s.removeObsoletePermissions(ctx, []string{"schedule.query"}); err != nil {
-		return err
-	}
-
 	// 绑定角色权限
 	return s.bindRolePermissions(ctx, roleBindings)
-}
-
-func (s *RBACService) removeObsoletePermissions(ctx context.Context, tags []string) error {
-	if len(tags) == 0 {
-		return nil
-	}
-	var obsolete []models.Permission
-	if err := s.db.WithContext(ctx).Where("permission_tag IN ?", tags).Find(&obsolete).Error; err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询废弃权限失败: %w", err))
-	}
-	if len(obsolete) == 0 {
-		return nil
-	}
-	ids := make([]uint, 0, len(obsolete))
-	for _, perm := range obsolete {
-		ids = append(ids, perm.ID)
-	}
-	if err := s.db.WithContext(ctx).Where("permission_id IN ?", ids).Delete(&models.RolePermission{}).Error; err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("清理废弃权限绑定失败: %w", err))
-	}
-	if err := s.db.WithContext(ctx).Where("id IN ?", ids).Delete(&models.Permission{}).Error; err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("清理废弃权限失败: %w", err))
-	}
-	return nil
 }
 
 // bindRolePermissions 按照绑定关系创建角色-权限关联
