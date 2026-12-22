@@ -1,4 +1,4 @@
-# GoJxust V1.4.0
+# GoJxust 后端服务
 
 GoJxust 是专为江西理工大学学生设计的开源自托管校园服务平台，现本项目为江理一起来学小程序的后端服务。从学习与生活中的常见需求出发，提供一系列提高效率、降低信息差的服务，帮助大学生节约时间、提升自我。
 
@@ -18,7 +18,8 @@ GoJxust 是专为江西理工大学学生设计的开源自托管校园服务平
 
 | 服务            | 说明                             |
 | --------------- | -------------------------------- |
-| 📅 **课程表**   | 自定义课表管理，支持导入/重置    |
+| 📅 **课程表**   | 个人课表、班级绑定次数限制与课表索引查询（空教室、老师在哪、蹭课） |
+| 🍱 **今天吃什么** | 分校区菜品池、按餐次抽签、评分与历史记录 |
 | 📝 **教师评价** | 选课评价、教师评分、文本评价     |
 | 📉 **挂科率**   | 课程挂科率查询与统计分析         |
 | 📖 **词汇学习** | 四六级等词汇学习与自测           |
@@ -26,6 +27,7 @@ GoJxust 是专为江西理工大学学生设计的开源自托管校园服务平
 | 📋 **学习任务** | 待办事项管理与跟踪               |
 | ⏳ **倒数日**   | 考试/活动倒计时提醒              |
 | 📁 **资料共享** | MinIO 对象存储，文件上传下载     |
+| 🖼️ **图片服务** | 本地图片上传与 `_ims` 签名访问   |
 | ✍️ **刷题**     | 在线刷题 + 答题统计              |
 | 🏫 **组织管理** | 班级/社团等组织成员管理          |
 | 💎 **积分体系** | 每日签到奖励、积分消费、交易记录 |
@@ -34,10 +36,10 @@ GoJxust 是专为江西理工大学学生设计的开源自托管校园服务平
 
 | 功能                | 说明                                                  |
 | ------------------- | ----------------------------------------------------- |
-| 🖥️ **后台管理**     | Web 管理界面登录，课表/挂科率/刷题统计等管理接口      |
+| 🖥️ **后台管理**     | Web 管理界面登录，课表、就餐、图片、内容与统计分析接口 |
 | 📄 **OpenAPI 文档** | 自动生成 OpenAPI 规范文档                             |
 | 💾 **GPA 备份**     | GPA 数据备份与恢复                                    |
-| 🤖 **MCP 协议**     | 原生支持 Model Context Protocol，提供校园服务工具接口 |
+| 🤖 **MCP 协议**     | Streamable HTTP 接入、功能白名单、永久凭证与事务化轮转 |
 
 ## 技术栈
 
@@ -73,7 +75,7 @@ goJxust/
 │   ├── router/             # 路由注册
 │   ├── scheduler/          # 定时任务
 │   ├── worker/             # 异步任务
-│   └── pkg/                # 内部公共包
+│   └── pkg/                # 内部公共包（课表索引、MCP 上下文、缓存等）
 ├── pkg/
 │   ├── constant/           # 全局常量
 │   ├── logger/             # 日志封装
@@ -90,7 +92,7 @@ goJxust/
 
 ### 环境要求
 
-- Go 1.26+
+- Go 1.27.3+
 - MySQL 8.0+
 - Redis（幂等性、缓存等功能依赖）
 - MinIO（文件存储，可选）
@@ -109,6 +111,19 @@ cp cmd/apiserver/.env.example .env
 vim .env    # 填写数据库、Redis、微信小程序等配置
 ```
 
+主要配置项：
+
+| 变量 | 说明 |
+| --- | --- |
+| `DB_*` / `REDIS_*` | MySQL 与 Redis 连接配置 |
+| `SERVER_PORT` | API 监听端口，环境变量模板使用 `8080` |
+| `JWT_SECRET` / `REFRESH_TOKEN_SECRET` | Access Token 与 Refresh Token 签名密钥 |
+| `IMAGE_DIR` / `IMAGE_BASE_URL` | 本地图片存储目录与对外访问地址 |
+| `IMAGE_SIGN_SECRET` | 本地图片签名密钥，release 模式为空时会拒绝出图 |
+| `HOST` / `SCHEME` | 业务服务对外域名与协议 |
+| `MCP_HOST` / `MCP_SCHEME` | MCP 独立域名与协议；配置后 `/api/mcp` 仅在对应 Host 提供 |
+| `INIT_RBAC` | 是否在启动时初始化 RBAC，已有正式环境应保持 `false` |
+
 ### 3. 安装依赖
 
 ```bash
@@ -121,26 +136,36 @@ go mod tidy
 go run cmd/apiserver/main.go
 ```
 
-应用默认在 `http://localhost:8080` 启动。
+应用监听 `SERVER_PORT`，可通过 `GET /health` 检查服务状态。
+
+## 数据库与权限初始化
+
+- 服务启动时通过 GORM `AutoMigrate` 创建或更新数据表。
+- `meals` 为空时自动导入内置菜品数据，已有菜品不会被覆盖。
+- 新环境可临时设置 `INIT_RBAC=true` 完成首次角色与权限初始化，完成后改回 `false`。
+- 已有环境保持 `INIT_RBAC=false`，按本次变更执行 `scripts/add_*.sql` 中对应的增量权限脚本，避免重建已有角色权限绑定。
+- MCP 内测开关由 `features` 表中的 `feature.mcp` 记录控制，可通过管理后台配置白名单。
 
 ## 部署
 
 ### Docker
 
 ```bash
-make docker-build                   # 构建镜像
-docker run -p 8080:8080 gojxust     # 运行容器
+make docker-build
+docker run --env-file .env -p 8080:8080 gojxust-app:nightly
 ```
 
 ### Docker Compose
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
+
+仓库中的 Compose 配置用于启动 MySQL 与 Redis 开发依赖，应用本身通过本机 Go 进程运行。
 
 ### Kubernetes
 
-配置文件位于 `deployment/` 目录。
+`deployment/apiserver_test.yaml` 提供测试环境部署模板，使用前需替换镜像与数据库、对象存储等配置。
 
 ## 开发指南
 
