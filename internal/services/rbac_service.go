@@ -537,15 +537,20 @@ func (s *RBACService) CheckPermission(ctx context.Context, userID uint, permissi
 	if err != nil {
 		return false, apperr.Wrap(constant.CommonInternal, err)
 	}
+	return snap.HasPermission(permissionTag), nil
+}
+
+// HasPermission 在同一请求中可复用一次权限快照，逐项检查权限。
+func (snap *UserPermissionSnapshot) HasPermission(permissionTag string) bool {
 	if snap.IsAdmin {
-		return true, nil
+		return true
 	}
 	for _, tag := range snap.PermissionTags {
 		if tag == permissionTag {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // GetUserRoleTags 获取用户角色标签

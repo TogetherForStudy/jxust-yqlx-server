@@ -99,6 +99,7 @@ func (s *QuestionService) CreateAdminQuestionProject(ctx context.Context, req *r
 
 	// 初始化 Redis 中的项目数据，避免 GetProjects 因键缺失回退到 DB 查询
 	s.initProjectRedisKeys(ctx, project.ID)
+	s.invalidateQuestions(ctx)
 
 	resp := toAdminQuestionProjectResponse(project, 0)
 	return &resp, nil
@@ -144,6 +145,7 @@ func (s *QuestionService) UpdateAdminQuestionProject(ctx context.Context, id uin
 	if err := s.db.WithContext(ctx).Model(&project).Updates(updates).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新题目项目失败: %w", err))
 	}
+	s.invalidateQuestions(ctx)
 	return s.GetAdminQuestionProjectByID(ctx, id)
 }
 
@@ -167,6 +169,7 @@ func (s *QuestionService) DeleteAdminQuestionProject(ctx context.Context, id uin
 	if result.RowsAffected == 0 {
 		return apperr.New(constant.CommonNotFound)
 	}
+	s.invalidateQuestions(ctx)
 	return nil
 }
 
@@ -275,6 +278,7 @@ func (s *QuestionService) CreateAdminQuestion(ctx context.Context, req *request.
 	if err := s.db.WithContext(ctx).Create(&question).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("创建题目失败: %w", err))
 	}
+	s.invalidateQuestions(ctx)
 	return s.GetAdminQuestionByID(ctx, question.ID)
 }
 
@@ -372,11 +376,12 @@ func (s *QuestionService) UpdateAdminQuestion(ctx context.Context, id uint, req 
 	if err := s.db.WithContext(ctx).Model(current).Updates(updates).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新题目失败: %w", err))
 	}
+	s.invalidateQuestions(ctx)
 	return s.GetAdminQuestionByID(ctx, id)
 }
 
 func (s *QuestionService) DeleteAdminQuestion(ctx context.Context, id uint) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var question models.Question
 		if err := tx.First(&question, id).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
@@ -393,6 +398,10 @@ func (s *QuestionService) DeleteAdminQuestion(ctx context.Context, id uint) erro
 		}
 		return nil
 	})
+	if err == nil {
+		s.invalidateQuestions(ctx)
+	}
+	return err
 }
 
 func (s *QuestionService) getAdminQuestion(ctx context.Context, id uint, withSubQuestions bool) (*models.Question, error) {

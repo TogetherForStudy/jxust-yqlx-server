@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
+
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
 	"gopkg.in/yaml.v3"
@@ -54,8 +56,8 @@ type Config struct {
 	ClsEndpoint  string `yaml:"cls_endpoint" env:"CLS_ENDPOINT" envDefault:"ap-guangzhou.cls.tencentcs.com"`
 	ClsTopicID   string `yaml:"cls_topic_id" env:"CLS_TOPIC_ID"`
 
-	// SyncWorkerBatchSize 同步 Worker 每轮批量处理上限（削峰填谷），0 表示不限
-	SyncWorkerBatchSize int `yaml:"sync_worker_batch_size" env:"SYNC_WORKER_BATCH_SIZE" envDefault:"50"`
+	// SyncWorkerBatchSize 默认每轮处理一个批次。显式设为 0 时连续分批消费到队列为空。
+	SyncWorkerBatchSize int `yaml:"sync_worker_batch_size" env:"SYNC_WORKER_BATCH_SIZE"`
 
 	// For minio signature and correct reverse proxy configuration
 	Host   string `yaml:"host" env:"HOST" envDefault:"localhost:8085"` // The port is usually the same as the ServerPort.
@@ -68,7 +70,7 @@ type Config struct {
 
 // GlobalConfig is a singleton instance of Config that can be accessed globally.
 var GlobalConfig = sync.OnceValue[*Config](func() *Config {
-	cfg := &Config{}
+	cfg := &Config{SyncWorkerBatchSize: constant.MaxTaskBatchSize}
 	if err := load(cfg); err != nil {
 		panic(err.Error())
 	}
@@ -86,11 +88,12 @@ var GlobalRuntime = sync.OnceValue[*Runtime](func() *Runtime {
 })
 
 type Database struct {
-	DBHost     string `yaml:"db_host" env:"DB_HOST" envDefault:"localhost"`
-	DBPort     string `yaml:"db_port" env:"DB_PORT" envDefault:"3306"`
-	DBUsername string `yaml:"db_username" env:"DB_USERNAME" envDefault:"root"`
-	DBPassword string `yaml:"db_password" env:"DB_PASSWORD" envDefault:""`
-	DBName     string `yaml:"db_name" env:"DB_NAME" envDefault:"gojxust"`
+	DBHost         string `yaml:"db_host" env:"DB_HOST" envDefault:"localhost"`
+	DBPort         string `yaml:"db_port" env:"DB_PORT" envDefault:"3306"`
+	DBUsername     string `yaml:"db_username" env:"DB_USERNAME" envDefault:"root"`
+	DBPassword     string `yaml:"db_password" env:"DB_PASSWORD" envDefault:""`
+	DBName         string `yaml:"db_name" env:"DB_NAME" envDefault:"gojxust"`
+	DBMaxOpenConns int    `yaml:"db_max_open_conns" env:"DB_MAX_OPEN_CONNS"`
 }
 type Redis struct {
 	RedisHost     string `yaml:"redis_host" env:"REDIS_HOST" envDefault:"localhost"`

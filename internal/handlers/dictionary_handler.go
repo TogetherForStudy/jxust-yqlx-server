@@ -16,7 +16,7 @@ func NewDictionaryHandler(service *services.DictionaryService) *DictionaryHandle
 
 // GetRandomWord 随机获取一个词
 func (h *DictionaryHandler) GetRandomWord(c *gin.Context) {
-	word, err := h.service.GetRandomWord(c)
+	word, err := h.service.GetRandomWord(c.Request.Context())
 	if err != nil {
 		helper.HandleError(c, err)
 		return

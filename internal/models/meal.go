@@ -3,13 +3,14 @@ package models
 import "time"
 
 type Meal struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	Campus    string    `gorm:"size:16;not null;uniqueIndex:uk_meal;index:idx_meal_pool" json:"campus"`
-	Name      string    `gorm:"size:64;not null;uniqueIndex:uk_meal" json:"name"`
-	Location  string    `gorm:"size:100;not null;uniqueIndex:uk_meal" json:"location"`
-	Enabled   bool      `gorm:"not null;index:idx_meal_pool" json:"enabled"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              uint      `gorm:"primaryKey" json:"id"`
+	Campus          string    `gorm:"size:16;not null;uniqueIndex:uk_meal;index:idx_meal_pool" json:"campus"`
+	Name            string    `gorm:"size:64;not null;uniqueIndex:uk_meal" json:"name"`
+	Location        string    `gorm:"size:100;not null;uniqueIndex:uk_meal" json:"location"`
+	Enabled         bool      `gorm:"not null;index:idx_meal_pool" json:"enabled"`
+	SupperAvailable bool      `gorm:"not null;default:false;comment:是否供应夜宵" json:"supper_available"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // 旧记录的 PeriodStart 允许为空，同一用户的新记录按餐次起始时间去重。

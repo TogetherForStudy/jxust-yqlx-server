@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
@@ -12,7 +13,8 @@ import (
 )
 
 type DictionaryService struct {
-	db *gorm.DB
+	db  *gorm.DB
+	ids readSnapshot[uint]
 }
 
 func NewDictionaryService(db *gorm.DB) *DictionaryService {
@@ -22,11 +24,7 @@ func NewDictionaryService(db *gorm.DB) *DictionaryService {
 // GetRandomWord 从数据库随机获取一个词
 func (s *DictionaryService) GetRandomWord(ctx context.Context) (*models.Dictionary, error) {
 	var word models.Dictionary
-
-	// 在 MySQL 中，可以使用 ORDER BY RAND() 取一条记录
-	// 如果数据量巨大，可以考虑使用更高效的随机算法，但对于词典表，RAND() 通常足够
-	err := s.db.WithContext(ctx).Model(&models.Dictionary{}).Order("RAND()").First(&word).Error
-	if err != nil {
+	if err := s.pickWord(ctx, &word); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// 词典表为空时返回占位词条，避免前端和 E2E 因空库直接失败。
 			return &models.Dictionary{
@@ -45,4 +43,41 @@ func (s *DictionaryService) GetRandomWord(ctx context.Context) (*models.Dictiona
 	}
 
 	return &word, nil
+}
+
+func (s *DictionaryService) pickWord(ctx context.Context, word *models.Dictionary) error {
+	// 仅缓存实际存在的主键，ID 有空洞时每个词仍有相同的抽中概率。
+	ids, err := s.ids.get(ctx, constant.DictionaryIDsTTL, s.loadWordIDs)
+	if err != nil {
+		return err
+	}
+	db := s.db.WithContext(ctx)
+	if len(ids) > 0 {
+		err := db.Where("id = ?", ids[rand.IntN(len(ids))]).Take(word).Error
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		// 离线导入或删除了词条，本次按当前行号重选。
+		s.ids.clear()
+	}
+
+	var count int64
+	if err := db.Model(&models.Dictionary{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return db.Offset(int(rand.Int64N(count))).First(word).Error
+}
+
+func (s *DictionaryService) loadWordIDs(ctx context.Context) ([]uint, error) {
+	var ids []uint
+	err := s.db.WithContext(ctx).Model(&models.Dictionary{}).
+		Limit(constant.DictionaryMaxCachedIDs+1).Pluck("id", &ids).Error
+	if len(ids) > constant.DictionaryMaxCachedIDs {
+		// 超大词库按全表随机偏移读取，避免只抽到前一部分。
+		return nil, err
+	}
+	return ids, err
 }

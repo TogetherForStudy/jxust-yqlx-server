@@ -20,7 +20,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
+func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.MaterialService) *gin.Engine {
 	r := gin.New()
 	r.HandleMethodNotAllowed = true
 	ca := cache.GlobalCache
@@ -65,9 +65,9 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	countdownService := services.NewCountdownService(db)
 	mealService := services.NewMealService(db)
 	studyTaskService := services.NewStudyTaskService(db)
+	homeService := services.NewHomeService(rbacService, notificationService, studyTaskService, countdownService, mealService)
 	featureService := services.NewFeatureService(db)
 	validateFeatureKeys(featureService)
-	materialService := services.NewMaterialService(db)
 	questionService := services.NewQuestionService(db, featureService)
 	gpaBackupService := services.NewGPABackupService(db)
 	pomodoroService := services.NewPomodoroService(db)
@@ -95,6 +95,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 	countdownHandler := handlers.NewCountdownHandler(countdownService)
 	mealHandler := handlers.NewMealHandler(mealService)
 	studyTaskHandler := handlers.NewStudyTaskHandler(studyTaskService)
+	homeHandler := handlers.NewHomeHandler(homeService)
 	featureHandler := handlers.NewFeatureHandler(featureService)
 	materialHandler := handlers.NewMaterialHandler(materialService)
 	questionHandler := handlers.NewQuestionHandler(questionService)
@@ -198,6 +199,8 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 		authorized.Use(middleware.AuthMiddleware(cfg, ca))
 		authorized.Use(middleware.RequestRecordMiddleware(db, pointsService)) // 通用请求记录中间件（每日登录、在线人数统计）
 		{
+			authorized.GET("/home/overview", homeHandler.Overview)
+
 			authProtected := authorized.Group("/auth")
 			{
 				authProtected.POST("/logout", authHandler.Logout)
@@ -382,7 +385,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config) *gin.Engine {
 			{
 				adminMeals.GET("", mealHandler.List)
 				adminMeals.POST("", middleware.IdempotencyRecommended(ca), mealHandler.Create)
-				adminMeals.PUT("/:id/status", mealHandler.SetEnabled)
+				adminMeals.PUT("/:id/status", mealHandler.SetStatus)
 			}
 
 			// 倒数日（需认证）

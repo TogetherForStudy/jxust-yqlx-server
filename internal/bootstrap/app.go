@@ -11,6 +11,7 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/database"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/router"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/scheduler"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
@@ -23,6 +24,7 @@ type App struct {
 	cfg           *config.Config
 	db            *gorm.DB
 	scheduler     *scheduler.Scheduler
+	materials     *services.MaterialService
 	workerManager *worker.WorkerManager
 	workerCancel  context.CancelFunc
 }
@@ -52,7 +54,9 @@ func New() *App {
 	InitRedisCache(cfg)
 	InitProjectRedisDataAsync(db)
 
-	taskScheduler := scheduler.NewScheduler(db)
+	// 定时任务和 API 共享同一份榜单，热度重算后立即失效。
+	materials := services.NewMaterialService(db)
+	taskScheduler := scheduler.NewScheduler(db, materials)
 	if err := taskScheduler.Start(); err != nil {
 		logger.Fatalf("Failed to start scheduler: %v", err)
 	}
@@ -67,6 +71,7 @@ func New() *App {
 		cfg:           cfg,
 		db:            db,
 		scheduler:     taskScheduler,
+		materials:     materials,
 		workerManager: workerManager,
 		workerCancel:  workerCancel,
 	}
@@ -78,7 +83,7 @@ func (a *App) Run() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	r := router.NewRouter(a.db, a.cfg)
+	r := router.NewRouter(a.db, a.cfg, a.materials)
 
 	port := a.cfg.ServerPort
 	if port == "" {

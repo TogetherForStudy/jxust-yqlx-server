@@ -3,9 +3,11 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
 
@@ -307,15 +309,19 @@ func (th *mcpToolHandlers) handleQueryFailRate(ctx context.Context, req mcp.Call
 	if err := req.BindArguments(&params); err != nil {
 		return nil, fmt.Errorf("参数解析失败: %w", err)
 	}
-	if params.Keyword == "" {
+	keyword := strings.TrimSpace(params.Keyword)
+	if keyword == "" {
 		list, err := th.failRateService.Rand(ctx, 10)
 		if err != nil {
 			return nil, fmt.Errorf("查询挂科率失败: %w", err)
 		}
 		return mcpJSON(map[string]any{"data": list})
 	}
-	page, size := pageOrDefault(params.Page, params.Size, 10)
-	list, total, err := th.failRateService.Search(ctx, params.Keyword, page, size)
+	page, size := pageOrDefault(params.Page, params.Size, services.FailRateDefaultPageSize)
+	if size > services.FailRateMaxPageSize {
+		size = services.FailRateMaxPageSize
+	}
+	list, total, err := th.failRateService.Search(ctx, keyword, page, size)
 	if err != nil {
 		return nil, fmt.Errorf("查询挂科率失败: %w", err)
 	}

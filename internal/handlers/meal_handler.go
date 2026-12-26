@@ -97,14 +97,14 @@ func (h *MealHandler) Create(c *gin.Context) {
 	helper.SuccessResponse(c, meal)
 }
 
-func (h *MealHandler) SetEnabled(c *gin.Context) {
+func (h *MealHandler) SetStatus(c *gin.Context) {
 	var req request.SetMealStatusRequest
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 || c.ShouldBindJSON(&req) != nil {
 		helper.HandleErrCode(c, constant.CommonBadRequest)
 		return
 	}
-	if err := h.service.SetEnabled(c.Request.Context(), uint(id), *req.Enabled); err != nil {
+	if err := h.service.SetStatus(c.Request.Context(), uint(id), req); err != nil {
 		helper.HandleError(c, err)
 		return
 	}

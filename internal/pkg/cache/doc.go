@@ -4,6 +4,8 @@ package cache
 import (
 	"context"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // ZMember 有序集合成员及其分值
@@ -13,6 +15,9 @@ type ZMember struct {
 }
 
 type Cache interface {
+	Pipeline() redis.Pipeliner
+	RunScript(ctx context.Context, script *redis.Script, keys []string, args ...any) *redis.Cmd
+
 	Get(ctx context.Context, key string) (string, error)
 	Set(ctx context.Context, key string, value string, expiration *time.Duration) error
 	Delete(ctx context.Context, key string) error
@@ -65,6 +70,7 @@ type Cache interface {
 	LPush(ctx context.Context, key string, values ...interface{}) (int64, error)
 	// RPop 从列表右侧弹出一个成员
 	RPop(ctx context.Context, key string) (string, error)
+	LIndex(ctx context.Context, key string, index int64) (string, error)
 	// LLen 获取列表长度
 	LLen(ctx context.Context, key string) (int64, error)
 

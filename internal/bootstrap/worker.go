@@ -1,12 +1,11 @@
 package bootstrap
 
 import (
-	"time"
-
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/config"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker/processors"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
 	"gorm.io/gorm"
@@ -29,8 +28,8 @@ func InitializeWorkers(db *gorm.DB) *worker.WorkerManager {
 	batchSize := appCfg.SyncWorkerBatchSize // 0 = 不限
 
 	cfg := worker.WorkerConfig{
-		QueueKey:        "sync:question:usage",
-		ProcessInterval: 5 * time.Second,
+		QueueKey:        constant.QuestionUsageQueue,
+		ProcessInterval: constant.QuestionSyncInterval,
 		BatchSize:       batchSize, // 每轮最多处理 N 条，突发流量分摊到多轮（削峰填谷）
 		MaxRetries:      3,
 		WorkerName:      "question-sync-worker",

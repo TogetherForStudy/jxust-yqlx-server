@@ -676,6 +676,7 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 			Campus:          params.Campus,
 			Query:           params.Query,
 			Enabled:         params.Enabled,
+			SupperAvailable: params.SupperAvailable,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("获取菜品列表失败: %w", err)
@@ -689,9 +690,10 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 			return nil, fmt.Errorf("请提供菜品名称")
 		}
 		meal, err := th.mealService.Create(ctx, request.CreateMealRequest{
-			Campus:   params.Campus,
-			Name:     params.Name,
-			Location: params.Location,
+			Campus:          params.Campus,
+			Name:            params.Name,
+			Location:        params.Location,
+			SupperAvailable: params.SupperAvailable != nil && *params.SupperAvailable,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("新增菜品失败: %w", err)
@@ -701,10 +703,13 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 		if params.ID == 0 {
 			return nil, fmt.Errorf("请提供菜品ID")
 		}
-		if params.Enabled == nil {
-			return nil, fmt.Errorf("请提供 enabled 状态")
+		if params.Enabled == nil && params.SupperAvailable == nil {
+			return nil, fmt.Errorf("请提供 enabled 或 supper_available 状态")
 		}
-		if err := th.mealService.SetEnabled(ctx, params.ID, *params.Enabled); err != nil {
+		if err := th.mealService.SetStatus(ctx, params.ID, request.SetMealStatusRequest{
+			Enabled:         params.Enabled,
+			SupperAvailable: params.SupperAvailable,
+		}); err != nil {
 			return nil, fmt.Errorf("更新菜品状态失败: %w", err)
 		}
 		return mcpMessage("状态已更新")

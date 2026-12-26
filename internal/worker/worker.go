@@ -104,13 +104,19 @@ func (w *Worker) run() {
 	ticker := time.NewTicker(w.config.ProcessInterval)
 	defer ticker.Stop()
 
+	process := w.processQueue
+	processor, canBatch := w.processor.(BatchProcessor)
+	queue, canClaim := w.queue.(BatchQueue)
+	if canBatch && canClaim {
+		process = func() { w.processBatches(queue, processor) }
+	}
 	for {
 		select {
 		case <-w.ctx.Done():
 			logger.Info(fmt.Sprintf("Worker '%s' received shutdown signal", w.config.WorkerName))
 			return
 		case <-ticker.C:
-			w.processQueue()
+			process()
 		}
 	}
 }

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
@@ -35,68 +36,58 @@ func (s *CourseTableService) GetUserCourseTable(ctx context.Context, userID uint
 
 // GetUserCourseTableWithVersion 获取用户课程表（带版本检测）
 func (s *CourseTableService) GetUserCourseTableWithVersion(ctx context.Context, userID uint, semester string, clientLastModified *int64) (*response.CourseTableResponse, error) {
-	// 先获取用户信息，获取其班级ID
-	var user models.User
-	if err := s.db.WithContext(ctx).Where("id = ?", userID).First(&user).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, apperr.New(constant.CommonUserNotFound)
-		}
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询用户信息失败: %w", err))
+	// 按原先的主键顺序优先选个人课表，仅在无个人记录时关联班级课表。
+	// 时间列为本地 DATETIME，使用与 DSN loc=Local 相同的时区比较，避免依赖 MySQL 的会话时区。
+	var clientVersion string
+	if clientLastModified != nil {
+		clientVersion = time.Unix(*clientLastModified, 0).Format(time.DateTime)
 	}
-
-	// 检查用户是否设置了班级ID
-	if user.ClassID == "" {
+	var row struct {
+		UserClassID string
+		ClassID     string
+		PersonalID  uint
+		DefaultID   uint
+		UpdatedAt   time.Time
+		CourseData  datatypes.JSON
+	}
+	err := s.db.WithContext(ctx).Model(&models.User{}).
+		Select(`users.class_id AS user_class_id, p.id AS personal_id, c.id AS default_id,
+			COALESCE(p.class_id, c.class_id) AS class_id,
+			COALESCE(p.updated_at, c.updated_at) AS updated_at,
+			CASE WHEN CAST(COALESCE(p.updated_at, c.updated_at) AS CHAR) = ? THEN NULL
+				WHEN p.id IS NOT NULL THEN p.schedule ELSE c.course_data END AS course_data`, clientVersion).
+		Joins(`LEFT JOIN schedule_users p ON p.user_id = users.id AND p.class_id = users.class_id
+			AND p.semester = ? AND p.deleted_at IS NULL`, semester).
+		Joins(`LEFT JOIN course_tables c ON p.id IS NULL AND c.class_id = users.class_id
+			AND c.semester = ?`, semester).
+		Where("users.id = ?", userID).
+		Order("p.id, c.id").Take(&row).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, apperr.New(constant.CommonUserNotFound)
+	}
+	if err != nil {
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询用户课程表失败: %w", err))
+	}
+	if row.UserClassID == "" {
 		return nil, apperr.New(constant.CourseTableClassNotSet)
 	}
-
-	// 获取最新的数据修改时间和数据
-	latestModified, courseData, classID, hasPersonalSchedule, err := s.getLatestCourseData(ctx, userID, user.ClassID, semester)
-	if err != nil {
-		return nil, err
+	if row.PersonalID == 0 && row.DefaultID == 0 {
+		return nil, apperr.New(constant.CourseTableScheduleNotFound)
 	}
 
 	// 重置个人课表后班级课表的时间戳可能更早，只有版本相等时才能复用缓存。
-	if clientLastModified != nil && *clientLastModified == latestModified {
-		return &response.CourseTableResponse{
-			ClassID:             classID,
-			Semester:            semester,
-			LastModified:        latestModified,
-			HasChanges:          false,
-			HasPersonalSchedule: hasPersonalSchedule,
-		}, nil
-	}
-
-	// 返回完整数据
-	return &response.CourseTableResponse{
-		ClassID:             classID,
+	latestModified := row.UpdatedAt.Unix()
+	result := &response.CourseTableResponse{
+		ClassID:             row.ClassID,
 		Semester:            semester,
-		CourseData:          courseData,
 		LastModified:        latestModified,
-		HasChanges:          true,
-		HasPersonalSchedule: hasPersonalSchedule,
-	}, nil
-}
-
-// getLatestCourseData 获取最新课程数据、修改时间及是否有个人课表
-func (s *CourseTableService) getLatestCourseData(ctx context.Context, userID uint, classID, semester string) (int64, datatypes.JSON, string, bool, error) {
-	// 优先检查用户个性化课表
-	var userSchedule models.ScheduleUser
-	if err := s.db.WithContext(ctx).Where("user_id = ? AND class_id = ? AND semester = ?", userID, classID, semester).First(&userSchedule).Error; err == nil {
-		return userSchedule.UpdatedAt.Unix(), userSchedule.Schedule, userSchedule.ClassID, true, nil
-	} else if err != gorm.ErrRecordNotFound {
-		return 0, nil, "", false, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询用户个性课表失败: %w", err))
+		HasChanges:          clientLastModified == nil || *clientLastModified != latestModified,
+		HasPersonalSchedule: row.PersonalID != 0,
 	}
-
-	// 查询班级默认课表
-	var courseTable models.CourseTable
-	if err := s.db.WithContext(ctx).Where("class_id = ? AND semester = ?", classID, semester).First(&courseTable).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return 0, nil, "", false, apperr.New(constant.CourseTableScheduleNotFound)
-		}
-		return 0, nil, "", false, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询课程表失败: %w", err))
+	if result.HasChanges {
+		result.CourseData = row.CourseData
 	}
-
-	return courseTable.UpdatedAt.Unix(), courseTable.CourseData, courseTable.ClassID, false, nil
+	return result, nil
 }
 
 // EditUserCourseCell 编辑用户课程表的单个格子（1-35）

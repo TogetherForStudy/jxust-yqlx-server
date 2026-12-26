@@ -24,11 +24,11 @@ type User struct {
 	ClassID       string         `json:"class_id" gorm:"type:varchar(256);comment:班级标识"`
 	Role          int8           `json:"role" gorm:"type:tinyint;default:1;comment:用户角色：1=普通用户，2=管理员，3=运营（向前兼容字段）"`
 	Status        UserStatus     `json:"status" gorm:"type:tinyint;default:1;comment:用户状态：1=正常，2=禁用"`
-	Points        uint           `json:"points" gorm:"type:int unsigned;default:0;comment:积分"`
+	Points        uint           `json:"points" gorm:"type:int unsigned;default:0;index:idx_users_deleted_points,priority:2;comment:积分"`
 	PomodoroCount uint           `json:"pomodoro_count" gorm:"type:int unsigned;default:0;comment:番茄钟次数"`
 	CreatedAt     time.Time      `json:"created_at" gorm:"type:datetime;comment:创建时间"`
 	UpdatedAt     time.Time      `json:"updated_at" gorm:"type:datetime;comment:更新时间"`
-	DeletedAt     gorm.DeletedAt `json:"-" gorm:"comment:软删除时间"`
+	DeletedAt     gorm.DeletedAt `json:"-" gorm:"index:idx_users_deleted_points,priority:1;comment:软删除时间"`
 }
 
 type UserStatus int8
@@ -420,14 +420,14 @@ type MaterialCategory struct {
 // MaterialLog 记录表
 type MaterialLog struct {
 	ID          uint            `json:"id" gorm:"type:int unsigned;primaryKey;comment:日志ID"`
-	UserID      uint            `json:"user_id" gorm:"not null;index:idx_log_user;comment:用户ID"`
-	Type        MaterialLogType `json:"type" gorm:"type:tinyint;not null;index:idx_log_type;comment:记录类型：1=搜索，2=查看，3=评分，4=下载"`
-	Keywords    string          `json:"keywords" gorm:"type:varchar(200);comment:搜索关键词"`
+	UserID      uint            `json:"user_id" gorm:"not null;index:idx_log_user;index:idx_material_search_log,priority:4;comment:用户ID"`
+	Type        MaterialLogType `json:"type" gorm:"type:tinyint;not null;index:idx_log_type;index:idx_material_search_log,priority:1;comment:记录类型：1=搜索，2=查看，3=评分，4=下载"`
+	Keywords    string          `json:"keywords" gorm:"type:varchar(200);index:idx_material_search_log,priority:3;comment:搜索关键词"`
 	MaterialMD5 string          `json:"material_md5" gorm:"type:varchar(32);index:idx_log_material;comment:资料MD5"`
 	Rating      *int            `json:"rating" gorm:"type:tinyint;comment:评分(1-5)"`
 	Count       int             `json:"count" gorm:"type:int;default:0;comment:次数"`
 	CreatedAt   time.Time       `json:"created_at" gorm:"type:datetime;comment:创建时间"`
-	DeletedAt   gorm.DeletedAt  `json:"-" gorm:"comment:软删除时间"`
+	DeletedAt   gorm.DeletedAt  `json:"-" gorm:"index:idx_material_search_log,priority:2;comment:软删除时间"`
 }
 
 // MaterialLogType 记录类型
@@ -495,6 +495,12 @@ type UserProjectUsage struct {
 	// 关联
 	User    *User            `json:"user,omitempty" gorm:"foreignKey:UserID;references:ID;constraint:-"`
 	Project *QuestionProject `json:"project,omitempty" gorm:"foreignKey:ProjectID;references:ID;constraint:-"`
+}
+
+// QuestionSyncCheckpoint 与计数在同一事务提交，仅保留队列最近一次提交的批次。
+type QuestionSyncCheckpoint struct {
+	ID      uint8  `gorm:"primaryKey;autoIncrement:false"`
+	BatchID string `gorm:"size:36;not null"`
 }
 
 // UserQuestionUsage 用户对题目的使用记录

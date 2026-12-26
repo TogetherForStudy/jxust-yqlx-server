@@ -284,15 +284,16 @@ type AdminQuestionsParams struct {
 }
 
 type AdminMealsParams struct {
-	Action   string `json:"action" jsonschema:"list/create/setStatus"`
-	ID       uint   `json:"id,omitempty" jsonschema:"菜品ID，action=setStatus 时必填"`
-	Campus   string `json:"campus,omitempty" jsonschema:"校区: 三江东园/三江西园/红旗校区/南昌校区，action=list 可筛选，action=create 必填"`
-	Name     string `json:"name,omitempty" jsonschema:"菜品名称，action=create 必填"`
-	Location string `json:"location,omitempty" jsonschema:"档口/位置，action=create 可选"`
-	Query    string `json:"query,omitempty" jsonschema:"名称或位置关键词，action=list 可选"`
-	Enabled  *bool  `json:"enabled,omitempty" jsonschema:"action=list 筛选启停状态，action=setStatus 必填"`
-	Page     int    `json:"page,omitempty"`
-	PageSize int    `json:"page_size,omitempty"`
+	Action          string `json:"action" jsonschema:"list/create/setStatus"`
+	ID              uint   `json:"id,omitempty" jsonschema:"菜品ID，action=setStatus 时必填"`
+	Campus          string `json:"campus,omitempty" jsonschema:"校区: 三江东园/三江西园/红旗校区/南昌校区，action=list 可筛选，action=create 必填"`
+	Name            string `json:"name,omitempty" jsonschema:"菜品名称，action=create 必填"`
+	Location        string `json:"location,omitempty" jsonschema:"档口/位置，action=create 可选"`
+	Query           string `json:"query,omitempty" jsonschema:"名称或位置关键词，action=list 可选"`
+	Enabled         *bool  `json:"enabled,omitempty" jsonschema:"上架状态，list 可筛选，setStatus 可更新"`
+	SupperAvailable *bool  `json:"supper_available,omitempty" jsonschema:"是否供应夜宵，list 可筛选，create 默认关闭，setStatus 可更新"`
+	Page            int    `json:"page,omitempty"`
+	PageSize        int    `json:"page_size,omitempty"`
 }
 
 type AdminStatsParams struct {

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"math/rand"
+	"strings"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
@@ -10,6 +11,18 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
 
 	"gorm.io/gorm"
+)
+
+const (
+	FailRateDefaultPageSize = 10
+	FailRateMaxPageSize     = 50
+	FailRateMaxWindow       = 50
+)
+
+var failRateLikeEscaper = strings.NewReplacer(
+	"!", "!!",
+	"%", "!%",
+	"_", "!_",
 )
 
 type FailRateService struct {
@@ -20,24 +33,54 @@ func NewFailRateService(db *gorm.DB) *FailRateService {
 	return &FailRateService{db: db}
 }
 
-// Search 按课程名关键词分页查询，默认按 failrate 降序
+func escapeFailRateLike(keyword string) string {
+	return "%" + failRateLikeEscaper.Replace(keyword) + "%"
+}
+
+func buildFailRateSearchQuery(db *gorm.DB, keyword string) *gorm.DB {
+	query := db.Model(&models.FailRate{})
+	trimmed := strings.TrimSpace(keyword)
+	if trimmed != "" {
+		query = query.Where("course_name LIKE ? ESCAPE '!'", escapeFailRateLike(trimmed))
+	}
+	return query
+}
+
+// resolveFailRateSearchWindow 计算安全的分页窗口，限制单页大小和最大可翻页深度（最多返回前 50 条）
+func resolveFailRateSearchWindow(page, size int) (offset, limit, clampedPage, clampedSize int, outOfRange bool) {
+	pagination := utils.GetPaginationWithLimit(page, size, FailRateDefaultPageSize, FailRateMaxPageSize)
+	if pagination.Page > FailRateMaxWindow || pagination.Offset < 0 || pagination.Offset >= FailRateMaxWindow {
+		return pagination.Offset, 0, pagination.Page, pagination.Size, true
+	}
+	limit = pagination.Size
+	if remaining := FailRateMaxWindow - pagination.Offset; limit > remaining {
+		limit = remaining
+	}
+	return pagination.Offset, limit, pagination.Page, pagination.Size, false
+}
+
+// Search 按课程名关键词分页查询，默认按 failrate 降序，单次查询窗口最多暴露前 50 条
 func (s *FailRateService) Search(ctx context.Context, keyword string, page, size int) ([]models.FailRate, int64, error) {
 	var list []models.FailRate
 	var total int64
 
-	query := s.db.WithContext(ctx).WithContext(ctx).Model(&models.FailRate{})
-	if keyword != "" {
-		query = query.Where("course_name LIKE ?", "%"+keyword+"%")
-	}
+	query := buildFailRateSearchQuery(s.db.WithContext(ctx), keyword)
 
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, apperr.Wrap(constant.FailRateQueryFailed, err)
 	}
+	if total > FailRateMaxWindow {
+		total = FailRateMaxWindow
+	}
 
-	pagination := utils.GetPagination(page, size)
-	if err := query.Order("fail_rate DESC").
-		Offset(pagination.Offset).
-		Limit(pagination.Size).
+	offset, limit, _, _, outOfRange := resolveFailRateSearchWindow(page, size)
+	if outOfRange || total == 0 {
+		return []models.FailRate{}, total, nil
+	}
+
+	if err := query.Order("fail_rate DESC, id ASC").
+		Offset(offset).
+		Limit(limit).
 		Find(&list).Error; err != nil {
 		return nil, 0, apperr.Wrap(constant.FailRateQueryFailed, err)
 	}

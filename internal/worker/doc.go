@@ -20,8 +20,9 @@
 //
 //	// Configure worker
 //	config := worker.WorkerConfig{
-//	    QueueKey:        "sync:question:usage",
-//	    ProcessInterval: 5 * time.Second,
+//	    QueueKey:        constant.QuestionUsageQueue,
+//	    ProcessInterval: constant.QuestionSyncInterval,
+//	    BatchSize:       constant.MaxTaskBatchSize,
 //	    MaxRetries:      3,
 //	    WorkerName:      "question-sync-worker",
 //	}

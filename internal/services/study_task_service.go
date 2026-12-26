@@ -67,7 +67,6 @@ func (s *StudyTaskService) CreateStudyTask(ctx context.Context, userID uint, req
 
 // GetStudyTasks 获取用户学习任务列表
 func (s *StudyTaskService) GetStudyTasks(ctx context.Context, userID uint, req *request.GetStudyTasksRequest) (*response.PageResponse, error) {
-	var tasks []models.StudyTask
 	var total int64
 
 	// 构建查询
@@ -94,17 +93,44 @@ func (s *StudyTaskService) GetStudyTasks(ctx context.Context, userID uint, req *
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
 
-	// 分页查询：优先级（高→低）、截止日期（近→远）、更新时间（近→远）
 	offset := (req.Page - 1) * req.Size
-	if err := query.Order("priority ASC, due_date ASC, updated_at DESC, created_at DESC").
-		Offset(offset).
-		Limit(req.Size).
-		Find(&tasks).Error; err != nil {
+	var items []response.StudyTaskResponse
+	if int64(offset) < total {
+		var err error
+		items, err = studyTaskRows(ctx, query, offset, req.Size)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &response.PageResponse{Data: items, Total: total, Page: req.Page, Size: req.Size}, nil
+}
+
+// 首页已通过统计取得待办数，首屏列表无需再次 COUNT。
+func (s *StudyTaskService) homeTasks(ctx context.Context, userID uint) (*response.HomeTasks, error) {
+	stats, err := s.GetStudyTaskStats(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	result := &response.HomeTasks{Stats: stats, Pending: []response.StudyTaskResponse{}}
+	if stats.PendingCount > 0 {
+		query := s.db.Model(&models.StudyTask{}).Where("user_id = ? AND status = ?", userID, models.StudyTaskStatusPending)
+		result.Pending, err = studyTaskRows(ctx, query, 0, constant.HomeTaskLimit)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+func studyTaskRows(ctx context.Context, query *gorm.DB, offset, size int) ([]response.StudyTaskResponse, error) {
+	var tasks []models.StudyTask
+	if err := query.WithContext(ctx).Order("priority ASC, due_date ASC, updated_at DESC, created_at DESC").
+		Offset(offset).Limit(size).Find(&tasks).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
 
 	// 转换为响应格式
-	var taskResponses []response.StudyTaskResponse
+	taskResponses := make([]response.StudyTaskResponse, 0, len(tasks))
 	for _, task := range tasks {
 		taskResponses = append(taskResponses, response.StudyTaskResponse{
 			ID:          task.ID,
@@ -120,12 +146,7 @@ func (s *StudyTaskService) GetStudyTasks(ctx context.Context, userID uint, req *
 		})
 	}
 
-	return &response.PageResponse{
-		Data:  taskResponses,
-		Total: total,
-		Page:  req.Page,
-		Size:  req.Size,
-	}, nil
+	return taskResponses, nil
 }
 
 // GetStudyTaskByID 根据ID获取学习任务详情
@@ -224,31 +245,16 @@ func (s *StudyTaskService) DeleteStudyTask(ctx context.Context, taskID uint, use
 func (s *StudyTaskService) GetStudyTaskStats(ctx context.Context, userID uint) (*response.StudyTaskStatsResponse, error) {
 	stats := &response.StudyTaskStatsResponse{}
 
-	// 总任务数
-	var totalCount int64
-	if err := s.db.WithContext(ctx).Model(&models.StudyTask{}).Where("user_id = ?", userID).Count(&totalCount).Error; err != nil {
+	err := s.db.WithContext(ctx).Model(&models.StudyTask{}).
+		Where("user_id = ?", userID).
+		Select(`COUNT(*) AS total_count,
+			COUNT(CASE WHEN status = ? THEN 1 END) AS pending_count,
+			COUNT(CASE WHEN status = ? THEN 1 END) AS completed_count`,
+			models.StudyTaskStatusPending, models.StudyTaskStatusCompleted).
+		Scan(stats).Error
+	if err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
-	stats.TotalCount = int(totalCount)
-
-	// 待完成数量
-	var pendingCount int64
-	if err := s.db.WithContext(ctx).Model(&models.StudyTask{}).
-		Where("user_id = ? AND status = ?", userID, models.StudyTaskStatusPending).
-		Count(&pendingCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats.PendingCount = int(pendingCount)
-
-	// 已完成数量
-	var completedCount int64
-	if err := s.db.WithContext(ctx).Model(&models.StudyTask{}).
-		Where("user_id = ? AND status = ?", userID, models.StudyTaskStatusCompleted).
-		Count(&completedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats.CompletedCount = int(completedCount)
-
 	return stats, nil
 }
 

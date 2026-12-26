@@ -74,6 +74,15 @@ func (s *MealService) statusForPeriod(ctx context.Context, userID uint, period m
 	return status, nil
 }
 
+func mealDrawQuery(tx *gorm.DB, req request.DrawMealRequest, period mealPeriod) *gorm.DB {
+	query := tx.Where("campus = ? AND enabled = ?", req.Campus, true)
+	if period.name == constant.MealSupper {
+		query = query.Where("supper_available = ?", true)
+	}
+	order := clause.OrderBy{Expression: gorm.Expr("(id = ?) ASC, RAND()", req.PreviousID)}
+	return query.Clauses(order, clause.Locking{Strength: "SHARE"})
+}
+
 func (s *MealService) Draw(ctx context.Context, userID uint, req request.DrawMealRequest) (*response.MealDrawStatus, error) {
 	now := s.db.NowFunc()
 	period := mealPeriodAt(now)
@@ -83,9 +92,7 @@ func (s *MealService) Draw(ctx context.Context, userID uint, req request.DrawMea
 	}
 	var meal models.Meal
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		order := clause.OrderBy{Expression: gorm.Expr("(id = ?) ASC, RAND()", req.PreviousID)}
-		if err := tx.Where("campus = ? AND enabled = ?", req.Campus, true).
-			Clauses(order, clause.Locking{Strength: "SHARE"}).Take(&meal).Error; err != nil {
+		if err := mealDrawQuery(tx, req, period).Take(&meal).Error; err != nil {
 			return err
 		}
 		start := period.start.Unix()
@@ -141,6 +148,9 @@ func (s *MealService) List(ctx context.Context, req request.ListMealsRequest) ([
 	if req.Enabled != nil {
 		query = query.Where("m.enabled = ?", *req.Enabled)
 	}
+	if req.SupperAvailable != nil {
+		query = query.Where("m.supper_available = ?", *req.SupperAvailable)
+	}
 	if keyword := strings.TrimSpace(req.Query); keyword != "" {
 		pattern := "%" + keyword + "%"
 		query = query.Where("(m.name LIKE ? OR m.location LIKE ?)", pattern, pattern)
@@ -161,10 +171,11 @@ func (s *MealService) List(ctx context.Context, req request.ListMealsRequest) ([
 
 func (s *MealService) Create(ctx context.Context, req request.CreateMealRequest) (*models.Meal, error) {
 	meal := models.Meal{
-		Campus:   req.Campus,
-		Name:     strings.TrimSpace(req.Name),
-		Location: strings.TrimSpace(req.Location),
-		Enabled:  true,
+		Campus:          req.Campus,
+		Name:            strings.TrimSpace(req.Name),
+		Location:        strings.TrimSpace(req.Location),
+		Enabled:         true,
+		SupperAvailable: req.SupperAvailable,
 	}
 	if meal.Name == "" {
 		return nil, apperr.Validation()
@@ -179,11 +190,22 @@ func (s *MealService) Create(ctx context.Context, req request.CreateMealRequest)
 	return &meal, nil
 }
 
-func (s *MealService) SetEnabled(ctx context.Context, id uint, enabled bool) error {
+func (s *MealService) SetStatus(ctx context.Context, id uint, req request.SetMealStatusRequest) error {
+	// 只更新本次提交的字段，允许单独关闭上架或夜宵供应。
+	updates := make(map[string]any)
+	if req.Enabled != nil {
+		updates["enabled"] = *req.Enabled
+	}
+	if req.SupperAvailable != nil {
+		updates["supper_available"] = *req.SupperAvailable
+	}
+	if len(updates) == 0 {
+		return apperr.Validation()
+	}
 	db := s.db.WithContext(ctx)
 	var meal models.Meal
 	if err := db.First(&meal, id).Error; err != nil {
 		return err
 	}
-	return db.Model(&meal).Update("enabled", enabled).Error
+	return db.Model(&meal).Updates(updates).Error
 }

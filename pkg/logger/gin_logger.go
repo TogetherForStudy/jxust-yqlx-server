@@ -6,6 +6,7 @@ import (
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 // GinContextToContext extracts metadata from gin.Context and enriches context.Context
@@ -54,34 +55,33 @@ func GinContextToContext(c *gin.Context) context.Context {
 
 // InfoGin logs an info level message from gin.Context
 func InfoGin(c *gin.Context, msg map[string]any) {
+	if !clsEnabled && zlog.Level() > zap.InfoLevel {
+		return
+	}
 	ctx := GinContextToContext(c)
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.InfoLevel, merged)
-	logWithLevel(constant.InfoLevel, merged, l)
+	logWithLevel(constant.InfoLevel, merged)
 }
 
 // DebugGin logs a debug level message from gin.Context
 func DebugGin(c *gin.Context, msg map[string]any) {
 	ctx := GinContextToContext(c)
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.DebugLevel, merged)
-	logWithLevel(constant.DebugLevel, merged, l)
+	logWithLevel(constant.DebugLevel, merged)
 }
 
 // WarnGin logs a warning level message from gin.Context
 func WarnGin(c *gin.Context, msg map[string]any) {
 	ctx := GinContextToContext(c)
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.WarnLevel, merged)
-	logWithLevel(constant.WarnLevel, merged, l)
+	logWithLevel(constant.WarnLevel, merged)
 }
 
 // ErrorGin logs an error level message from gin.Context
 func ErrorGin(c *gin.Context, msg map[string]any) {
 	ctx := GinContextToContext(c)
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.ErrorLevel, merged)
-	logWithLevel(constant.ErrorLevel, merged, l)
+	logWithLevel(constant.ErrorLevel, merged)
 }
 
 // FatalGin logs a fatal level message from gin.Context
