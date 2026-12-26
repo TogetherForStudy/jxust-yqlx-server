@@ -16,8 +16,8 @@ func TestMaterialPublicQueryDeduplicatesByMD5(t *testing.T) {
 
 	sql := db.ToSQL(func(tx *gorm.DB) *gorm.DB {
 		var materials []models.Material
-		return service.materialPublicQuery(context.Background(), nil, false).
-			Order("COALESCE(material_desc_stats.total_hotness, 0) DESC, materials.id DESC").
+		return service.materialPublicQuery(context.Background(), nil).
+			Order("COALESCE(MAX(material_desc_stats.total_hotness), 0) DESC, materials.id DESC").
 			Limit(10).
 			Find(&materials)
 	})
@@ -30,6 +30,7 @@ func TestMaterialPublicQueryDeduplicatesByMD5(t *testing.T) {
 		"left join",
 		"material_desc_stats",
 		"materials.md5 = material_desc_stats.md5",
+		"material_desc_stats.deleted_at is null",
 	}
 	for _, item := range want {
 		if !strings.Contains(normalizedSQL, item) {
@@ -48,7 +49,7 @@ func TestMaterialSearchQueryUsesCategoryMatchSet(t *testing.T) {
 	sql := db.ToSQL(func(tx *gorm.DB) *gorm.DB {
 		var materials []models.Material
 		return service.materialSearchQuery(context.Background(), "%考试%").
-			Order("COALESCE(material_desc_stats.total_hotness, 0) DESC, materials.id DESC").
+			Order("COALESCE(MAX(material_desc_stats.total_hotness), 0) DESC, materials.id DESC").
 			Limit(10).
 			Find(&materials)
 	})

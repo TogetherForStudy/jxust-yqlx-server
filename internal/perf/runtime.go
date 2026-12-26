@@ -2,13 +2,10 @@ package perf
 
 import (
 	"fmt"
-	"runtime"
 	"runtime/debug"
 )
 
 func init() {
-	runtime.GOMAXPROCS(runtime.NumCPU())
-
 	if info, ok := debug.ReadBuildInfo(); ok {
 		fmt.Println("=== Buildinfo ===")
 		fmt.Printf("GoVersion: %s\n", info.GoVersion)

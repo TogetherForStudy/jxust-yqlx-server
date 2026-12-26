@@ -250,7 +250,7 @@ func (th *mcpToolHandlers) registerTools(s *server.MCPServer) {
 	s.AddTool(mcp.NewTool("adminNotifications", mcp.WithDescription("管理通知：list/get/create/update/delete/publish/publishAdmin/approve/schedule/pin/unpin/stats。详情图片会签发 _ims"), mcp.WithInputSchema[AdminNotificationsParams]()), th.handleAdminNotifications)
 	s.AddTool(mcp.NewTool("adminNotificationCategories", mcp.WithDescription("管理通知分类：create/update"), mcp.WithInputSchema[AdminNotificationCategoriesParams]()), th.handleAdminNotificationCategories)
 	s.AddTool(mcp.NewTool("adminQuestionProjects", mcp.WithDescription("管理刷题项目：list/get/create/update/delete"), mcp.WithInputSchema[AdminQuestionProjectsParams]()), th.handleAdminQuestionProjects)
-	s.AddTool(mcp.NewTool("adminMeals", mcp.WithDescription("管理今天吃什么：list 菜品列表，create 新增菜品，setStatus 启停菜品"), mcp.WithInputSchema[AdminMealsParams]()), th.handleAdminMeals)
+	s.AddTool(mcp.NewTool("adminMeals", mcp.WithDescription("管理今天吃什么：list 菜品列表，create 新增菜品，setStatus 设置上架状态或夜宵供应"), mcp.WithInputSchema[AdminMealsParams]()), th.handleAdminMeals)
 	s.AddTool(mcp.NewTool("adminQuestions", mcp.WithDescription("管理题目：list/get/create/update/delete"), mcp.WithInputSchema[AdminQuestionsParams]()), th.handleAdminQuestions)
 	s.AddTool(mcp.NewTool("adminStats", mcp.WithDescription("管理统计：online/projects/countdowns/studyTasks/gpaBackups/meals"), mcp.WithInputSchema[AdminStatsParams]()), th.handleAdminStats)
 	s.AddTool(mcp.NewTool("adminFeatures", mcp.WithDescription("管理功能开关：list/get/create/update/delete/whitelist/grant/revoke/grantRole/revokeRole。whitelist 返回白名单用户明细"), mcp.WithInputSchema[AdminFeaturesParams]()), th.handleAdminFeatures)

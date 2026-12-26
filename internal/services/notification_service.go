@@ -17,6 +17,7 @@ import (
 type NotificationService struct {
 	db          *gorm.DB
 	rbacService *RBACService
+	home        readSnapshot[response.HomeNotification]
 }
 
 func NewNotificationService(db *gorm.DB, rbacService *RBACService) *NotificationService {
@@ -105,6 +106,7 @@ func (s *NotificationService) UpdateNotification(ctx context.Context, notificati
 		if err := s.db.WithContext(ctx).Model(&notification).Updates(updates).Error; err != nil {
 			return nil, apperr.Wrap(constant.CommonInternal, err)
 		}
+		s.home.clear()
 	}
 
 	return s.GetNotificationAdminByID(ctx, notificationID)
@@ -160,7 +162,22 @@ func (s *NotificationService) PublishNotificationAdmin(ctx context.Context, noti
 	}).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, err)
 	}
+	s.home.clear()
 	return nil
+}
+
+// 首页只展示已发布的前六条，日程详情和分类在打开详情时读取。
+func (s *NotificationService) homeNotifications(ctx context.Context) ([]response.HomeNotification, error) {
+	return s.home.get(ctx, constant.HomeNotificationTTL, func(ctx context.Context) ([]response.HomeNotification, error) {
+		rows := make([]response.HomeNotification, 0, constant.HomeNotificationLimit)
+		err := s.db.WithContext(ctx).Model(&models.Notification{}).
+			Select(`id, title, is_pinned, view_count, COALESCE(published_at, created_at) AS published_at,
+				COALESCE(JSON_LENGTH(schedule, '$.time_slots'), 0) > 0 AS has_schedule`).
+			Where("status = ?", models.NotificationStatusPublished).
+			Order("is_pinned DESC, pinned_at DESC, published_at DESC").
+			Limit(constant.HomeNotificationLimit).Find(&rows).Error
+		return rows, err
+	})
 }
 
 // GetNotifications 获取通知列表
@@ -200,18 +217,23 @@ func (s *NotificationService) GetNotifications(ctx context.Context, req *request
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
 
-	// 转换为响应格式
-	var notificationResponses []response.NotificationSimpleResponse
+	return s.notificationPage(ctx, notifications, total, req)
+}
+
+// notificationPage 为整页加载一次分类。公开列表已在 SQL 中限制为已发布状态。
+func (s *NotificationService) notificationPage(ctx context.Context, notifications []models.Notification, total int64, req *request.GetNotificationsRequest) (*response.PageResponse, error) {
+	var items []response.NotificationSimpleResponse
+	var itemCategories [][]uint8
+	var pending []uint
 	for _, notification := range notifications {
-		// 解析分类
-		var categoryIDs []uint8
-		if err := json.Unmarshal(notification.Categories, &categoryIDs); err != nil {
+		var ids []uint8
+		if err := json.Unmarshal(notification.Categories, &ids); err != nil {
 			continue
 		}
-
-		categories, _ := s.getCategoriesByIDs(ctx, categoryIDs)
-
-		// 解析日程数据
+		itemCategories = append(itemCategories, ids)
+		if notification.Status == models.NotificationStatusPending {
+			pending = append(pending, notification.ID)
+		}
 		var scheduleData *models.ScheduleData
 		if notification.Schedule != nil {
 			var schedule models.ScheduleData
@@ -219,11 +241,9 @@ func (s *NotificationService) GetNotifications(ctx context.Context, req *request
 				scheduleData = &schedule
 			}
 		}
-
-		notificationResponses = append(notificationResponses, response.NotificationSimpleResponse{
+		items = append(items, response.NotificationSimpleResponse{
 			ID:          notification.ID,
 			Title:       notification.Title,
-			Categories:  categories,
 			PublisherID: notification.PublisherID,
 			Status:      notification.Status,
 			Schedule:    scheduleData,
@@ -235,12 +255,13 @@ func (s *NotificationService) GetNotifications(ctx context.Context, req *request
 		})
 	}
 
-	return &response.PageResponse{
-		Data:  notificationResponses,
-		Total: total,
-		Page:  req.Page,
-		Size:  req.Size,
-	}, nil
+	categories, _ := loadCategoryGroups(ctx, s.db, itemCategories)
+	approvals := s.approvalsByNotification(ctx, pending)
+	for i := range items {
+		items[i].Categories = categories[i]
+		items[i].ApprovalSummary = approvals[items[i].ID].summary
+	}
+	return &response.PageResponse{Data: items, Total: total, Page: req.Page, Size: req.Size}, nil
 }
 
 // GetNotificationByID 根据ID获取通知详情
@@ -367,29 +388,9 @@ func (s *NotificationService) GetNotificationAdminByID(ctx context.Context, noti
 
 	// 获取审核记录
 	if notification.Status == models.NotificationStatusPending || notification.Status == models.NotificationStatusPublished {
-		var approvalRecords []models.NotificationApproval
-		if err := s.db.WithContext(ctx).Where("notification_id = ?", notification.ID).Find(&approvalRecords).Error; err == nil {
-			for _, approval := range approvalRecords {
-				var reviewer models.User
-				if err := s.db.WithContext(ctx).Select("id, nickname").First(&reviewer, approval.ReviewerID).Error; err == nil {
-					approvals = append(approvals, response.NotificationApprovalResponse{
-						ID: approval.ID,
-						Reviewer: response.UserSimpleResponse{
-							ID:       reviewer.ID,
-							Nickname: reviewer.Nickname,
-						},
-						Status:    approval.Status,
-						Note:      approval.Note,
-						CreatedAt: approval.CreatedAt,
-					})
-				}
-			}
-		}
-
-		// 生成审核进度汇总
-		if summary, err := s.generateApprovalSummary(ctx, notification.ID); err == nil {
-			approvalSummary = summary
-		}
+		info := s.approvalsByNotification(ctx, []uint{notification.ID})[notification.ID]
+		approvals = info.records
+		approvalSummary = info.summary
 	}
 
 	return &response.NotificationResponse{
@@ -455,6 +456,7 @@ func (s *NotificationService) ConvertToSchedule(ctx context.Context, notificatio
 	if err := s.db.WithContext(ctx).Model(&notification).Update("schedule", scheduleJSON).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, err)
 	}
+	s.home.clear()
 	return nil
 }
 
@@ -556,6 +558,7 @@ func (s *NotificationService) DeleteNotification(ctx context.Context, notificati
 	if err := s.db.WithContext(ctx).Delete(&notification).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, err)
 	}
+	s.home.clear()
 	return nil
 }
 
@@ -642,6 +645,7 @@ func (s *NotificationService) ApproveNotification(ctx context.Context, notificat
 	if err := tx.Commit().Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, err)
 	}
+	s.home.clear()
 	return nil
 }
 
@@ -668,115 +672,84 @@ func (s *NotificationService) getApprovedCount(ctx context.Context, notification
 	return count, nil
 }
 
-// generateApprovalSummary 生成审核进度汇总
-func (s *NotificationService) generateApprovalSummary(ctx context.Context, notificationID uint) (*response.NotificationApprovalSummary, error) {
-	// 获取管理员和运营人员总数
-	totalReviewers, err := s.getAdminAndOperatorCount(ctx)
+type notificationApprovals struct {
+	records []response.NotificationApprovalResponse
+	summary *response.NotificationApprovalSummary
+}
+
+// 审核信息是附加字段。整页共用审核记录、审核人总数和当前审核人名单。
+func (s *NotificationService) approvalsByNotification(ctx context.Context, ids []uint) map[uint]notificationApprovals {
+	if len(ids) == 0 {
+		return nil
+	}
+	var rows []struct {
+		models.NotificationApproval `gorm:"embedded"`
+		UserID                      *uint
+		Nickname                    string
+	}
+	err := s.db.WithContext(ctx).Model(&models.NotificationApproval{}).
+		Select("notification_approvals.*, users.id AS user_id, users.nickname").
+		Joins("LEFT JOIN users ON users.id = notification_approvals.reviewer_id AND users.deleted_at IS NULL").
+		Where("notification_id IN ?", ids).
+		Scan(&rows).Error
 	if err != nil {
-		return nil, err // getAdminAndOperatorCount 内部已包装
+		return nil
 	}
 
-	// 获取已通过审核的人数
-	approvedCount, err := s.getApprovedCount(ctx, notificationID)
-	if err != nil {
-		return nil, err // getApprovedCount 内部已包装
+	result := make(map[uint]notificationApprovals, len(ids))
+	for _, id := range ids {
+		result[id] = notificationApprovals{summary: &response.NotificationApprovalSummary{RequiredRate: 0.5}}
+	}
+	for _, row := range rows {
+		info := result[row.NotificationID]
+		// 已注销审核人的审核仍计入票数，但不返回其用户信息。
+		if row.Status == models.NotificationApprovalStatusApproved {
+			info.summary.ApprovedCount++
+		} else if row.Status == models.NotificationApprovalStatusRejected {
+			info.summary.RejectedCount++
+		}
+		if row.UserID == nil {
+			continue
+		}
+		reviewer := response.UserSimpleResponse{ID: *row.UserID, Nickname: row.Nickname}
+		info.records = append(info.records, response.NotificationApprovalResponse{
+			ID: row.ID, Reviewer: reviewer, Status: row.Status, Note: row.Note, CreatedAt: row.CreatedAt,
+		})
+		result[row.NotificationID] = info
 	}
 
-	// 获取已拒绝审核的人数
-	var rejectedCount int64
-	if err := s.db.WithContext(ctx).Model(&models.NotificationApproval{}).
-		Where("notification_id = ? AND status = ?", notificationID, models.NotificationApprovalStatusRejected).
-		Count(&rejectedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 计算待审核人数
-	pendingCount := totalReviewers - approvedCount - rejectedCount
-
-	// 计算通过率
-	var approvalRate float64
-	if totalReviewers > 0 {
-		approvalRate = float64(approvedCount) / float64(totalReviewers)
-	}
-
-	// 判断是否可以发布
-	canPublish := approvalRate >= 0.5
-
-	// 获取所有审核记录
-	var approvals []models.NotificationApproval
-	if err := s.db.WithContext(ctx).Where("notification_id = ?", notificationID).
-		Find(&approvals).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 批量获取所有审核用户的信息
-	var reviewerIDs []uint
-	for _, approval := range approvals {
-		reviewerIDs = append(reviewerIDs, approval.ReviewerID)
-	}
-
-	var reviewers []models.User
-	userMap := make(map[uint]models.User)
-	if len(reviewerIDs) > 0 {
-		if err := s.db.WithContext(ctx).Select("id, nickname").Where("id IN ?", reviewerIDs).Find(&reviewers).Error; err == nil {
-			for _, user := range reviewers {
-				userMap[user.ID] = user
+	total, countErr := s.getAdminAndOperatorCount(ctx)
+	reviewers, usersErr := s.rbacService.GetUsersByRoleTags(ctx, []string{constant.RoleTagAdmin, constant.RoleTagOperator})
+	for id, info := range result {
+		if countErr != nil || usersErr != nil {
+			info.summary = nil
+			result[id] = info
+			continue
+		}
+		summary := info.summary
+		summary.TotalReviewers = total
+		summary.PendingCount = total - summary.ApprovedCount - summary.RejectedCount
+		if total > 0 {
+			summary.ApprovalRate = float64(summary.ApprovedCount) / float64(total)
+		}
+		summary.CanPublish = summary.ApprovalRate >= summary.RequiredRate
+		reviewed := make(map[uint]bool, len(info.records))
+		for _, record := range info.records {
+			reviewed[record.Reviewer.ID] = true
+			switch record.Status {
+			case models.NotificationApprovalStatusApproved:
+				summary.ApprovedUsers = append(summary.ApprovedUsers, record.Reviewer)
+			case models.NotificationApprovalStatusRejected:
+				summary.RejectedUsers = append(summary.RejectedUsers, record.Reviewer)
+			}
+		}
+		for _, reviewer := range reviewers {
+			if !reviewed[reviewer.ID] {
+				summary.PendingUsers = append(summary.PendingUsers, response.UserSimpleResponse{ID: reviewer.ID, Nickname: reviewer.Nickname})
 			}
 		}
 	}
-
-	// 构建已通过和已拒绝的用户列表
-	var approvedUsers []response.UserSimpleResponse
-	var rejectedUsers []response.UserSimpleResponse
-	reviewedUserIDs := make(map[uint]bool)
-
-	for _, approval := range approvals {
-		if user, exists := userMap[approval.ReviewerID]; exists {
-			userInfo := response.UserSimpleResponse{
-				ID:       user.ID,
-				Nickname: user.Nickname,
-			}
-
-			if approval.Status == models.NotificationApprovalStatusApproved {
-				approvedUsers = append(approvedUsers, userInfo)
-			} else if approval.Status == models.NotificationApprovalStatusRejected {
-				rejectedUsers = append(rejectedUsers, userInfo)
-			}
-
-			reviewedUserIDs[approval.ReviewerID] = true
-		}
-	}
-
-	// 获取所有管理员和运营人员
-	var allReviewers []models.User
-	allReviewers, err = s.rbacService.GetUsersByRoleTags(ctx, []string{constant.RoleTagAdmin, constant.RoleTagOperator})
-	if err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 构建未审核用户列表
-	var pendingUsers []response.UserSimpleResponse
-	for _, reviewer := range allReviewers {
-		if !reviewedUserIDs[reviewer.ID] {
-			pendingUsers = append(pendingUsers, response.UserSimpleResponse{
-				ID:       reviewer.ID,
-				Nickname: reviewer.Nickname,
-			})
-		}
-	}
-
-	return &response.NotificationApprovalSummary{
-		TotalReviewers: totalReviewers,
-		ApprovedCount:  approvedCount,
-		RejectedCount:  rejectedCount,
-		PendingCount:   pendingCount,
-		ApprovalRate:   approvalRate,
-		RequiredRate:   0.5,
-		CanPublish:     canPublish,
-		ApprovedUsers:  approvedUsers,
-		RejectedUsers:  rejectedUsers,
-		PendingUsers:   pendingUsers,
-	}, nil
+	return result
 }
 
 // GetAdminNotifications 获取管理员通知列表（包括所有状态的通知）
@@ -824,130 +797,66 @@ func (s *NotificationService) GetAdminNotifications(ctx context.Context, req *re
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
 
-	// 转换为响应格式
-	var notificationResponses []response.NotificationSimpleResponse
-	for _, notification := range notifications {
-		// 解析分类
-		var categoryIDs []uint8
-		if err := json.Unmarshal(notification.Categories, &categoryIDs); err != nil {
-			continue
-		}
-
-		categories, _ := s.getCategoriesByIDs(ctx, categoryIDs)
-
-		// 解析日程数据
-		var scheduleData *models.ScheduleData
-		if notification.Schedule != nil {
-			var schedule models.ScheduleData
-			if err := json.Unmarshal(notification.Schedule, &schedule); err == nil {
-				scheduleData = &schedule
-			}
-		}
-
-		// 为待审核状态的通知生成审核进度汇总
-		var approvalSummary *response.NotificationApprovalSummary
-		if notification.Status == models.NotificationStatusPending {
-			if summary, err := s.generateApprovalSummary(ctx, notification.ID); err == nil {
-				approvalSummary = summary
-			}
-		}
-
-		notificationResponses = append(notificationResponses, response.NotificationSimpleResponse{
-			ID:              notification.ID,
-			Title:           notification.Title,
-			Categories:      categories,
-			PublisherID:     notification.PublisherID,
-			Status:          notification.Status,
-			Schedule:        scheduleData,
-			ViewCount:       notification.ViewCount,
-			IsPinned:        notification.IsPinned,
-			PinnedAt:        notification.PinnedAt,
-			PublishedAt:     notification.PublishedAt,
-			CreatedAt:       notification.CreatedAt,
-			ApprovalSummary: approvalSummary,
-		})
-	}
-
-	return &response.PageResponse{
-		Data:  notificationResponses,
-		Total: total,
-		Page:  req.Page,
-		Size:  req.Size,
-	}, nil
+	return s.notificationPage(ctx, notifications, total, req)
 }
 
 // GetNotificationStats 获取通知统计信息
 func (s *NotificationService) GetNotificationStats(ctx context.Context) (*response.NotificationStatsResponse, error) {
 	stats := &response.NotificationStatsResponse{}
 
-	// 统计总数量（排除软删除）
-	var totalCount int64
-	if err := s.db.WithContext(ctx).Model(&models.Notification{}).Count(&totalCount).Error; err != nil {
+	err := s.db.WithContext(ctx).Model(&models.Notification{}).
+		Select(`COUNT(*) AS total_count,
+			COUNT(CASE WHEN status = ? THEN 1 END) AS draft_count,
+			COUNT(CASE WHEN status = ? THEN 1 END) AS pending_count,
+			COUNT(CASE WHEN status = ? THEN 1 END) AS published_count`,
+			models.NotificationStatusDraft, models.NotificationStatusPending, models.NotificationStatusPublished).
+		Scan(stats).Error
+	if err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
-	stats.TotalCount = totalCount
-
-	// 按状态统计
-	var draftCount, pendingCount, publishedCount int64
-
-	// 草稿数量
-	if err := s.db.WithContext(ctx).Model(&models.Notification{}).
-		Where("status = ?", models.NotificationStatusDraft).
-		Count(&draftCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats.DraftCount = draftCount
-
-	// 待审核数量
-	if err := s.db.WithContext(ctx).Model(&models.Notification{}).
-		Where("status = ?", models.NotificationStatusPending).
-		Count(&pendingCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats.PendingCount = pendingCount
-
-	// 已发布数量
-	if err := s.db.WithContext(ctx).Model(&models.Notification{}).
-		Where("status = ?", models.NotificationStatusPublished).
-		Count(&publishedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats.PublishedCount = publishedCount
-
 	return stats, nil
 }
 
-// 辅助方法：根据分类ID获取分类信息
 func (s *NotificationService) getCategoriesByIDs(ctx context.Context, categoryIDs []uint8) ([]response.NotificationCategoryResponse, error) {
-	// 如果分类ID列表为空，直接返回空结果
-	if len(categoryIDs) == 0 {
-		return []response.NotificationCategoryResponse{}, nil
-	}
+	groups, err := loadCategoryGroups(ctx, s.db, [][]uint8{categoryIDs})
+	return groups[0], err
+}
 
-	// 将uint8切片转换为interface{}切片，避免GORM将其当作二进制数据处理
-	var interfaceIDs []interface{}
-	for _, id := range categoryIDs {
-		interfaceIDs = append(interfaceIDs, id)
+// 公告和投稿共用分类表，历史 JSON 分别使用 uint8 和 uint。按页查一次，
+// 同一条记录内的重复分类只返回一次，空数组和无匹配的非空数组保持原有区别。
+func loadCategoryGroups[T uint8 | uint](ctx context.Context, db *gorm.DB, groups [][]T) ([][]response.NotificationCategoryResponse, error) {
+	result := make([][]response.NotificationCategoryResponse, len(groups))
+	var ids []uint
+	positions := make(map[uint][]int)
+	for i, group := range groups {
+		if len(group) == 0 {
+			result[i] = []response.NotificationCategoryResponse{}
+		}
+		for _, rawID := range group {
+			id := uint(rawID)
+			rows := positions[id]
+			if len(rows) == 0 {
+				ids = append(ids, id)
+			} else if rows[len(rows)-1] == i {
+				continue
+			}
+			positions[id] = append(rows, i)
+		}
 	}
-
-	var categories []models.NotificationCategory
-	if err := s.db.WithContext(ctx).Where("id IN ?", interfaceIDs).Find(&categories).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
+	if len(ids) == 0 {
+		return result, nil
 	}
-
-	var responses []response.NotificationCategoryResponse
+	var categories []response.NotificationCategoryResponse
+	if err := db.WithContext(ctx).Model(&models.NotificationCategory{}).
+		Where("id IN ?", ids).Order("id").Find(&categories).Error; err != nil {
+		return result, apperr.Wrap(constant.CommonInternal, err)
+	}
 	for _, category := range categories {
-		responses = append(responses, response.NotificationCategoryResponse{
-			ID:        category.ID,
-			Name:      category.Name,
-			Sort:      category.Sort,
-			IsActive:  category.IsActive,
-			CreatedAt: category.CreatedAt,
-			UpdatedAt: category.UpdatedAt,
-		})
+		for _, i := range positions[category.ID] {
+			result[i] = append(result[i], category)
+		}
 	}
-
-	return responses, nil
+	return result, nil
 }
 
 // PinNotification 置顶通知（管理员专用）
@@ -980,6 +889,7 @@ func (s *NotificationService) PinNotification(ctx context.Context, notificationI
 	}).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, err)
 	}
+	s.home.clear()
 	return nil
 }
 
@@ -1008,5 +918,6 @@ func (s *NotificationService) UnpinNotification(ctx context.Context, notificatio
 	}).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, err)
 	}
+	s.home.clear()
 	return nil
 }

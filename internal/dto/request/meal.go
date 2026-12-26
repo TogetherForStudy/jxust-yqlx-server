@@ -10,13 +10,15 @@ type RateMealRequest struct {
 }
 
 type CreateMealRequest struct {
-	Campus   string `json:"campus" binding:"required,oneof=三江东园 三江西园 红旗校区 南昌校区"`
-	Name     string `json:"name" binding:"required,max=64"`
-	Location string `json:"location" binding:"max=100"`
+	Campus          string `json:"campus" binding:"required,oneof=三江东园 三江西园 红旗校区 南昌校区"`
+	Name            string `json:"name" binding:"required,max=64"`
+	Location        string `json:"location" binding:"max=100"`
+	SupperAvailable bool   `json:"supper_available"`
 }
 
 type SetMealStatusRequest struct {
-	Enabled *bool `json:"enabled" binding:"required"`
+	Enabled         *bool `json:"enabled,omitempty"`
+	SupperAvailable *bool `json:"supper_available,omitempty"`
 }
 
 type MealPageRequest struct {
@@ -26,7 +28,8 @@ type MealPageRequest struct {
 
 type ListMealsRequest struct {
 	MealPageRequest
-	Campus  string `form:"campus" binding:"omitempty,oneof=三江东园 三江西园 红旗校区 南昌校区"`
-	Query   string `form:"q" binding:"max=100"`
-	Enabled *bool  `form:"enabled"`
+	Campus          string `form:"campus" binding:"omitempty,oneof=三江东园 三江西园 红旗校区 南昌校区"`
+	Query           string `form:"q" binding:"max=100"`
+	Enabled         *bool  `form:"enabled"`
+	SupperAvailable *bool  `form:"supper_available"`
 }

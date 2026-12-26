@@ -3,7 +3,9 @@ package services
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
@@ -16,7 +18,13 @@ import (
 )
 
 type MaterialService struct {
-	db *gorm.DB
+	db       *gorm.DB
+	hotWords readSnapshot[response.HotWordsResponse]
+	totalTop readSnapshot[response.MaterialListResponse]
+	weekTop  readSnapshot[response.MaterialListResponse]
+
+	searchMu sync.Mutex
+	searches []*materialSearch
 }
 
 func NewMaterialService(db *gorm.DB) *MaterialService {
@@ -27,7 +35,7 @@ func NewMaterialService(db *gorm.DB) *MaterialService {
 
 // GetMaterialList 获取资料列表（按热度排序）
 func (s *MaterialService) GetMaterialList(ctx context.Context, req *request.MaterialListRequest) ([]response.MaterialListResponse, int64, error) {
-	var materials []models.Material
+	var materials []response.MaterialListResponse
 	var total int64
 
 	// 获取总数（简单 COUNT DISTINCT md5，避免执行 materialPublicQuery 的 JOIN+子查询）
@@ -39,31 +47,21 @@ func (s *MaterialService) GetMaterialList(ctx context.Context, req *request.Mate
 		return nil, 0, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取资料总数失败: %w", err))
 	}
 
-	query := s.materialPublicQuery(ctx, req.CategoryID, true)
-
-	// 排序
-	sortBy := "COALESCE(material_desc_stats.total_hotness, 0) DESC, materials.id DESC"
-	if req.SortBy == "time" {
-		sortBy = "materials.created_at DESC, materials.id DESC"
-	}
-	query = query.Order(sortBy)
-
-	// 分页
 	offset := (req.Page - 1) * req.PageSize
-	query = query.Offset(offset).Limit(req.PageSize)
+	if int64(offset) >= total {
+		return nil, total, nil
+	}
 
-	// 预加载关联数据
-	if err := query.Preload("Category").Preload("Desc").Find(&materials).Error; err != nil {
+	order := "COALESCE(MAX(material_desc_stats.total_hotness), 0) DESC, materials.id DESC"
+	if req.SortBy == "time" {
+		order = "materials.created_at DESC, materials.id DESC"
+	}
+	query := s.materialPublicQuery(ctx, req.CategoryID)
+	if err := query.Order(order).Offset(offset).Limit(req.PageSize).Scan(&materials).Error; err != nil {
 		return nil, 0, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取资料列表失败: %w", err))
 	}
 
-	// 转换为响应格式
-	var result []response.MaterialListResponse
-	for _, material := range materials {
-		result = append(result, toMaterialListResponse(material))
-	}
-
-	return result, total, nil
+	return materials, total, nil
 }
 
 // GetMaterialByMD5 根据MD5获取资料详情
@@ -86,7 +84,7 @@ func (s *MaterialService) GetMaterialByMD5(ctx context.Context, md5 string, user
 	var userRating *int
 	if userID != nil {
 		var log models.MaterialLog
-		err := s.db.WithContext(ctx).Model(&models.MaterialLog{}).Where("user_id = ? AND material_md5 = ? AND type = ?",
+		err := s.db.WithContext(ctx).Model(&models.MaterialLog{}).Select("rating").Where("user_id = ? AND material_md5 = ? AND type = ?",
 			*userID, md5, models.MaterialLogTypeRating).First(&log).Error
 		if err == nil && log.Rating != nil {
 			userRating = log.Rating
@@ -118,7 +116,7 @@ func (s *MaterialService) GetMaterialByMD5(ctx context.Context, md5 string, user
 
 // DeleteMaterial 删除资料（管理员）
 func (s *MaterialService) DeleteMaterial(ctx context.Context, md5 string) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 删除资料
 		if err := tx.Where("md5 = ?", md5).Delete(&models.Material{}).Error; err != nil {
 			return apperr.Wrap(constant.CommonInternal, fmt.Errorf("删除资料失败: %w", err))
@@ -135,79 +133,118 @@ func (s *MaterialService) DeleteMaterial(ctx context.Context, md5 string) error 
 		}
 		return nil
 	})
+	if err == nil {
+		s.clearMaterialLists()
+	}
+	return err
 }
 
-// SearchMaterials 搜索资料
+type materialSearchRow struct {
+	response.MaterialListResponse `gorm:"embedded"`
+	Total                         int64
+}
+
+type materialSearch struct {
+	pattern string
+	rows    readSnapshot[materialSearchRow]
+}
+
+// 只保留最近加入的有限个搜索词，分页大小不同的请求也能复用前 50 条。
+func (s *MaterialService) searchSnapshot(pattern string) *readSnapshot[materialSearchRow] {
+	s.searchMu.Lock()
+	defer s.searchMu.Unlock()
+	for _, search := range s.searches {
+		if search.pattern == pattern {
+			return &search.rows
+		}
+	}
+	if len(s.searches) >= constant.MaterialSearchCacheSize {
+		s.searches = slices.Delete(s.searches, 0, 1)
+	}
+	search := &materialSearch{pattern: pattern}
+	s.searches = append(s.searches, search)
+	return &search.rows
+}
+
+// SearchMaterials 搜索资料。只复用公共结果，用户搜索行为仍由调用方逐次记录。
 func (s *MaterialService) SearchMaterials(ctx context.Context, req *request.MaterialSearchRequest) (*response.MaterialSearchResponse, error) {
-	var materials []models.Material
-	var total int64
-
-	// 构建搜索查询
-	searchPattern := "%" + req.Keywords + "%"
-	query := s.materialSearchQuery(ctx, searchPattern)
-
-	// 获取总数
-	if err := query.Count(&total).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取搜索结果总数失败: %w", err))
+	pattern := "%" + req.Keywords + "%"
+	offset := (req.Page - 1) * req.PageSize
+	load := func(ctx context.Context, limit int) ([]materialSearchRow, error) {
+		var rows []materialSearchRow
+		// 在去重后、分页前计数，避免每个关键词执行两遍全库模糊匹配。
+		err := s.materialSearchQuery(ctx, pattern).
+			Select(materialListColumns() + ", COUNT(*) OVER() AS total").
+			Order("COALESCE(MAX(material_desc_stats.total_hotness), 0) DESC, materials.id DESC").
+			Offset(offset).Limit(limit).Scan(&rows).Error
+		return rows, err
 	}
 
-	// 分页和排序
-	offset := (req.Page - 1) * req.PageSize
-	if err := query.Order("COALESCE(material_desc_stats.total_hotness, 0) DESC, materials.id DESC").
-		Offset(offset).Limit(req.PageSize).
-		Preload("Category").Preload("Desc").Find(&materials).Error; err != nil {
+	var rows []materialSearchRow
+	var err error
+	if req.Page == 1 && req.PageSize > 0 && req.PageSize <= constant.MaterialCacheRowLimit {
+		rows, err = cachedMaterialList(ctx, s.searchSnapshot(pattern), req.PageSize, load)
+	} else {
+		rows, err = load(ctx, req.PageSize)
+	}
+	if err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("搜索资料失败: %w", err))
 	}
 
-	// 转换为响应格式
-	var materialList []response.MaterialListResponse
-	for _, material := range materials {
-		materialList = append(materialList, toMaterialListResponse(material))
+	result := &response.MaterialSearchResponse{Page: req.Page, PageSize: req.PageSize, Keywords: req.Keywords}
+	if len(rows) > 0 {
+		result.Total = rows[0].Total
+		result.Materials = make([]response.MaterialListResponse, len(rows))
+		for i, row := range rows {
+			result.Materials[i] = row.MaterialListResponse
+		}
+	} else if offset > 0 {
+		// 越界页没有可读取窗口计数的行。
+		matches := s.materialSearchQuery(ctx, pattern).Select("materials.id")
+		if err := s.db.WithContext(ctx).Table("(?) AS matches_page", matches).Count(&result.Total).Error; err != nil {
+			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取搜索结果总数失败: %w", err))
+		}
 	}
-
-	return &response.MaterialSearchResponse{
-		Materials: materialList,
-		Total:     total,
-		Page:      req.Page,
-		PageSize:  req.PageSize,
-		Keywords:  req.Keywords,
-	}, nil
+	return result, nil
 }
 
 // GetTopMaterials 获取TOP热门资料
 func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopMaterialsRequest) ([]response.MaterialListResponse, error) {
-	var materials []models.Material
-
-	// 根据type参数选择排序字段和过滤条件
-	orderBy := "COALESCE(material_desc_stats.total_hotness, 0) DESC, materials.id DESC"
-	minHotness := 1 // 最小热度，过滤零热度的资料
+	ranking := &s.totalTop
+	column := "material_desc_stats.total_hotness"
 	if req.Type == 7 {
-		// 期间热度（7天）
-		orderBy = "COALESCE(material_desc_stats.period_hotness, 0) DESC, materials.id DESC"
+		ranking = &s.weekTop
+		column = "material_desc_stats.period_hotness"
 	}
+	return cachedMaterialList(ctx, ranking, req.Limit, func(ctx context.Context, limit int) ([]response.MaterialListResponse, error) {
+		var rows []response.MaterialListResponse
+		if err := s.materialPublicQuery(ctx, nil).
+			Where(column+" >= ?", 1).
+			Order("MAX(" + column + ") DESC, materials.id DESC").
+			Limit(limit).Scan(&rows).Error; err != nil {
+			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取热门资料失败: %w", err))
+		}
+		return rows, nil
+	})
+}
 
-	query := s.materialPublicQuery(ctx, nil, false)
-
-	// 过滤零热度的资料
-	if req.Type == 7 {
-		query = query.Where("COALESCE(material_desc_stats.period_hotness, 0) >= ?", minHotness)
-	} else {
-		query = query.Where("COALESCE(material_desc_stats.total_hotness, 0) >= ?", minHotness)
+// 每种列表只缓存前 50 条。不同 limit 复用同一份快照，MCP 的大请求仍按原数目查询。
+func cachedMaterialList[T any](ctx context.Context, ranking *readSnapshot[T], limit int, load func(context.Context, int) ([]T, error)) ([]T, error) {
+	if limit <= 0 || limit > constant.MaterialCacheRowLimit {
+		return load(ctx, limit)
 	}
+	rows, err := ranking.get(ctx, constant.MaterialListTTL, func(ctx context.Context) ([]T, error) {
+		return load(ctx, constant.MaterialCacheRowLimit)
+	})
+	return slices.Clone(rows[:min(limit, len(rows))]), err
+}
 
-	if err := query.Order(orderBy).
-		Limit(req.Limit).
-		Preload("Category").Preload("Desc").Find(&materials).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取热门资料失败: %w", err))
-	}
-
-	// 转换为响应格式
-	var result []response.MaterialListResponse
-	for _, material := range materials {
-		result = append(result, toMaterialListResponse(material))
-	}
-
-	return result, nil
+func (s *MaterialService) clearMaterialLists() {
+	s.totalTop.clear()
+	s.weekTop.clear()
+	s.searchMu.Lock()
+	s.searches = nil
+	s.searchMu.Unlock()
 }
 
 // ==================== 资料描述管理 ====================
@@ -216,7 +253,7 @@ func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopM
 func (s *MaterialService) UpdateMaterialDesc(ctx context.Context, md5 string, req *request.MaterialDescUpdateRequest) error {
 	// 检查记录是否存在
 	var existing models.MaterialDesc
-	err := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Where("md5 = ?", md5).First(&existing).Error
+	err := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Select("md5").Where("md5 = ?", md5).First(&existing).Error
 
 	if err == gorm.ErrRecordNotFound {
 		// 记录不存在，创建新记录
@@ -242,6 +279,7 @@ func (s *MaterialService) UpdateMaterialDesc(ctx context.Context, md5 string, re
 		if err := s.db.WithContext(ctx).Create(&desc).Error; err != nil {
 			return apperr.Wrap(constant.CommonInternal, fmt.Errorf("创建资料描述失败: %w", err))
 		}
+		s.clearMaterialLists()
 		return nil
 	} else if err != nil {
 		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询资料描述失败: %w", err))
@@ -267,7 +305,7 @@ func (s *MaterialService) UpdateMaterialDesc(ctx context.Context, md5 string, re
 	if err := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Where("md5 = ?", md5).Updates(updates).Error; err != nil {
 		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新资料描述失败: %w", err))
 	}
-
+	s.clearMaterialLists()
 	return nil
 }
 
@@ -368,7 +406,7 @@ func (s *MaterialService) CreateMaterialLog(ctx context.Context, userID uint, re
 	if req.Type == int(models.MaterialLogTypeView) || req.Type == int(models.MaterialLogTypeDownload) {
 		// 查看和下载：按用户ID + 资料MD5 + 类型查找
 		var existingLog models.MaterialLog
-		err := s.db.WithContext(ctx).Where("user_id = ? AND material_md5 = ? AND type = ?",
+		err := s.db.WithContext(ctx).Select("id").Where("user_id = ? AND material_md5 = ? AND type = ?",
 			userID, req.MaterialMD5, req.Type).First(&existingLog).Error
 
 		if err == nil {
@@ -394,7 +432,7 @@ func (s *MaterialService) CreateMaterialLog(ctx context.Context, userID uint, re
 	} else if req.Type == int(models.MaterialLogTypeSearch) {
 		// 搜索：按用户ID + 关键词 + 类型查找
 		var existingLog models.MaterialLog
-		err := s.db.WithContext(ctx).Where("user_id = ? AND keywords = ? AND type = ?",
+		err := s.db.WithContext(ctx).Select("id").Where("user_id = ? AND keywords = ? AND type = ?",
 			userID, req.Keywords, req.Type).First(&existingLog).Error
 
 		if err == nil {
@@ -451,6 +489,7 @@ func (s *MaterialService) CreateMaterialLog(ctx context.Context, userID uint, re
 			s.ensureDescExists(ctx, req.MaterialMD5)
 			s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Where("md5 = ?", req.MaterialMD5).
 				UpdateColumn("download_count", gorm.Expr("download_count + 1"))
+			s.clearMaterialLists()
 		}
 	}
 
@@ -488,116 +527,51 @@ func (s *MaterialService) RateMaterial(ctx context.Context, userID uint, md5 str
 
 // GetHotWords 获取搜索热词
 func (s *MaterialService) GetHotWords(ctx context.Context, limit int) ([]response.HotWordsResponse, error) {
-	var results []struct {
-		Keywords  string
-		UserCount int
-		Count     int
-	}
+	return cachedMaterialList(ctx, &s.hotWords, limit, s.loadHotWords)
+}
 
-	// 统计搜索关键词，只返回超过50人搜索的词
-	minUserCount := 50
+func (s *MaterialService) loadHotWords(ctx context.Context, limit int) ([]response.HotWordsResponse, error) {
+	var rows []response.HotWordsResponse
 	if err := s.db.WithContext(ctx).Model(&models.MaterialLog{}).
-		Select("keywords, COUNT(DISTINCT user_id) as user_count, SUM(count) as count").
+		Select("keywords, SUM(count) AS count").
 		Where("type = ? AND keywords != ''", models.MaterialLogTypeSearch).
 		Group("keywords").
-		Having("COUNT(DISTINCT user_id) >= ?", minUserCount).
-		Order("count DESC").
-		Limit(limit).
-		Scan(&results).Error; err != nil {
+		Having("COUNT(DISTINCT user_id) >= ?", 50).
+		Order("count DESC, keywords ASC").
+		Limit(limit).Scan(&rows).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取热词失败: %w", err))
 	}
-
-	var hotWords []response.HotWordsResponse
-	for _, result := range results {
-		hotWords = append(hotWords, response.HotWordsResponse{
-			Keywords: result.Keywords,
-			Count:    result.Count,
-		})
-	}
-
-	return hotWords, nil
+	return rows, nil
 }
 
 // ==================== 定时任务相关 ====================
 
 // CalculateHotness 计算热度（定时任务调用）
 func (s *MaterialService) CalculateHotness(ctx context.Context) error {
-	// 计算最近7天的热度
-	sevenDaysAgo := time.Now().AddDate(0, 0, -7)
-
-	var periodResults []struct {
-		MaterialMD5   string
-		ViewCount     int
-		DownloadCount int
-		RatingCount   int
-	}
-
-	// 统计最近7天的活动，使用count字段累加行为次数
-	if err := s.db.WithContext(ctx).Model(&models.MaterialLog{}).
-		Select("material_md5, "+
-			"SUM(CASE WHEN type = ? THEN count ELSE 0 END) as view_count, "+
-			"SUM(CASE WHEN type = ? THEN count ELSE 0 END) as download_count, "+
-			"SUM(CASE WHEN type = ? THEN count ELSE 0 END) as rating_count",
-			models.MaterialLogTypeView, models.MaterialLogTypeDownload, models.MaterialLogTypeRating).
-		Where("created_at >= ? AND material_md5 != ''", sevenDaysAgo).
-		Group("material_md5").
-		Scan(&periodResults).Error; err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("统计期间热度数据失败: %w", err))
-	}
-
-	// 统计所有时间的活动（总热度）
-	var totalResults []struct {
-		MaterialMD5   string
-		ViewCount     int
-		DownloadCount int
-		RatingCount   int
-	}
-
-	if err := s.db.WithContext(ctx).Model(&models.MaterialLog{}).
-		Select("material_md5, "+
-			"SUM(CASE WHEN type = ? THEN count ELSE 0 END) as view_count, "+
-			"SUM(CASE WHEN type = ? THEN count ELSE 0 END) as download_count, "+
-			"SUM(CASE WHEN type = ? THEN count ELSE 0 END) as rating_count",
-			models.MaterialLogTypeView, models.MaterialLogTypeDownload, models.MaterialLogTypeRating).
+	// 一次聚合同时计算总热度和七日热度，只更新已有且未删除的描述。
+	weights := gorm.Expr("CASE type WHEN ? THEN count WHEN ? THEN count * 3 WHEN ? THEN count * 2 ELSE 0 END",
+		models.MaterialLogTypeView, models.MaterialLogTypeDownload, models.MaterialLogTypeRating)
+	now := time.Now()
+	scores := s.db.WithContext(ctx).Model(&models.MaterialLog{}).
+		Select("material_md5, SUM(?) AS total, SUM(CASE WHEN created_at >= ? THEN ? ELSE 0 END) AS recent",
+			weights, now.AddDate(0, 0, -7), weights).
 		Where("material_md5 != ''").
-		Group("material_md5").
-		Scan(&totalResults).Error; err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("统计总热度数据失败: %w", err))
+		Group("material_md5")
+
+	err := s.db.WithContext(ctx).Exec(`
+		UPDATE material_descs AS d JOIN (?) AS scores ON scores.material_md5 = d.md5
+		SET d.total_hotness = scores.total, d.period_hotness = scores.recent, d.updated_at = ?
+		WHERE d.deleted_at IS NULL`, scores, now).Error
+	if err != nil {
+		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新资料热度失败: %w", err))
 	}
-
-	// 构建期间热度映射
-	periodHotnessMap := make(map[string]int)
-	for _, result := range periodResults {
-		// 热度计算公式：查看次数 + 下载次数*3 + 评分次数*2
-		periodHotness := result.ViewCount + result.DownloadCount*3 + result.RatingCount*2
-		periodHotnessMap[result.MaterialMD5] = periodHotness
-	}
-
-	// 更新每个资料的总热度和期间热度
-	for _, result := range totalResults {
-		// 计算总热度（基于所有历史数据）
-		totalHotness := result.ViewCount + result.DownloadCount*3 + result.RatingCount*2
-
-		// 获取期间热度（如果有的话）
-		periodHotness := periodHotnessMap[result.MaterialMD5]
-
-		// 更新热度数据
-		if err := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Where("md5 = ?", result.MaterialMD5).
-			Updates(map[string]interface{}{
-				"period_hotness": periodHotness,
-				"total_hotness":  totalHotness,
-				"updated_at":     time.Now(),
-			}).Error; err != nil {
-			fmt.Printf("更新资料热度失败 MD5=%s: %v\n", result.MaterialMD5, err)
-		}
-	}
-
+	s.clearMaterialLists()
 	return nil
 }
 
 // ==================== 私有辅助方法 ====================
 
-func (s *MaterialService) materialPublicQuery(ctx context.Context, categoryID *uint, withCategory bool) *gorm.DB {
+func (s *MaterialService) materialPublicQuery(ctx context.Context, categoryID *uint) *gorm.DB {
 	canonicalMaterials := s.db.WithContext(ctx).Model(&models.Material{}).
 		Select("MAX(id) AS id").
 		Group("md5")
@@ -605,20 +579,20 @@ func (s *MaterialService) materialPublicQuery(ctx context.Context, categoryID *u
 		canonicalMaterials = canonicalMaterials.Where("category_id = ?", *categoryID)
 	}
 
-	// material_descs 按 md5 一对一；这里仍聚合成一行，防止历史异常数据放大资料行。
-	descStats := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).
-		Select("md5, MAX(tags) AS tags, MAX(description) AS description, " +
-			"MAX(total_hotness) AS total_hotness, MAX(period_hotness) AS period_hotness").
-		Group("md5")
-
-	query := s.db.WithContext(ctx).Model(&models.Material{}).
+	// 对选中的资料按主键聚合，兼容历史重复描述，避免每个分类都扫描整张描述表。
+	return s.db.WithContext(ctx).Model(&models.Material{}).
+		Select(materialListColumns()).
 		Joins("JOIN (?) AS canonical_materials ON canonical_materials.id = materials.id", canonicalMaterials).
-		Joins("LEFT JOIN (?) AS material_desc_stats ON materials.md5 = material_desc_stats.md5", descStats)
-	if withCategory {
-		query = query.Joins("LEFT JOIN material_categories ON materials.category_id = material_categories.id")
-	}
+		Joins("LEFT JOIN material_descs AS material_desc_stats ON materials.md5 = material_desc_stats.md5 AND material_desc_stats.deleted_at IS NULL").
+		Group("materials.id")
+}
 
-	return query
+func materialListColumns() string {
+	return `materials.id, materials.md5, materials.file_name, materials.file_size,
+		materials.category_id, materials.created_at, MAX(material_desc_stats.tags) AS tags,
+		MAX(material_desc_stats.total_hotness) AS total_hotness,
+		MAX(material_desc_stats.period_hotness) AS period_hotness,
+		MAX(material_desc_stats.download_count) AS download_count`
 }
 
 func (s *MaterialService) materialSearchQuery(ctx context.Context, searchPattern string) *gorm.DB {
@@ -628,31 +602,10 @@ func (s *MaterialService) materialSearchQuery(ctx context.Context, searchPattern
 		Where("material_categories.name LIKE ?", searchPattern).
 		Group("materials.md5")
 
-	return s.materialPublicQuery(ctx, nil, false).
+	return s.materialPublicQuery(ctx, nil).
 		Joins("LEFT JOIN (?) AS material_category_matches ON material_category_matches.md5 = materials.md5", categoryMatches).
 		Where("materials.file_name LIKE ? OR material_desc_stats.tags LIKE ? OR material_desc_stats.description LIKE ? OR material_category_matches.md5 IS NOT NULL",
 			searchPattern, searchPattern, searchPattern)
-}
-
-func toMaterialListResponse(material models.Material) response.MaterialListResponse {
-	// 使用预加载的资料描述数据
-	var desc models.MaterialDesc
-	if material.Desc != nil {
-		desc = *material.Desc
-	}
-
-	return response.MaterialListResponse{
-		ID:            material.ID,
-		MD5:           material.MD5,
-		FileName:      material.FileName,
-		FileSize:      material.FileSize,
-		CategoryID:    material.CategoryID,
-		Tags:          desc.Tags,
-		TotalHotness:  desc.TotalHotness,
-		PeriodHotness: desc.PeriodHotness,
-		DownloadCount: desc.DownloadCount,
-		CreatedAt:     material.CreatedAt,
-	}
 }
 
 // buildCategoryPath 构建分类路径字符串
@@ -724,7 +677,7 @@ func (s *MaterialService) updateMaterialRating(ctx context.Context, md5 string, 
 // ensureDescExists 确保资料描述记录存在，不存在则创建
 func (s *MaterialService) ensureDescExists(ctx context.Context, md5 string) {
 	var existing models.MaterialDesc
-	err := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Where("md5 = ?", md5).First(&existing).Error
+	err := s.db.WithContext(ctx).Model(&models.MaterialDesc{}).Select("md5").Where("md5 = ?", md5).First(&existing).Error
 
 	if err == gorm.ErrRecordNotFound {
 		// 记录不存在，创建默认记录

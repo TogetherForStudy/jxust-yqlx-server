@@ -285,20 +285,19 @@ func (s *ScheduleIndexService) Meta(ctx context.Context, semester string) (*resp
 		resp.CurrentWeek = scheduleindex.CurrentWeek(start, entry.Weeks, time.Now())
 	}
 
-	if err := s.db.WithContext(ctx).
-		Table("classroom_semesters").
+	var counts struct {
+		ClassroomCount int64
+		QueryableCount int64
+	}
+	if err := s.db.WithContext(ctx).Table("classroom_semesters").
+		Select("COUNT(*) AS classroom_count, COUNT(CASE WHEN classrooms.is_queryable = 1 THEN 1 END) AS queryable_count").
 		Joins("INNER JOIN classrooms ON classrooms.id = classroom_semesters.classroom_id").
 		Where("classroom_semesters.semester = ?", semester).
-		Count(&resp.ClassroomCount).Error; err != nil {
+		Scan(&counts).Error; err != nil {
 		return nil, apperr.Wrap(constant.ScheduleIndexQueryFailed, err)
 	}
-	if err := s.db.WithContext(ctx).
-		Table("classroom_semesters").
-		Joins("INNER JOIN classrooms ON classrooms.id = classroom_semesters.classroom_id").
-		Where("classroom_semesters.semester = ? AND classrooms.is_queryable = ?", semester, true).
-		Count(&resp.QueryableCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.ScheduleIndexQueryFailed, err)
-	}
+	resp.ClassroomCount = counts.ClassroomCount
+	resp.QueryableCount = counts.QueryableCount
 	if err := s.db.WithContext(ctx).
 		Model(&models.ScheduleOffering{}).
 		Where("semester = ?", semester).
@@ -340,14 +339,12 @@ func (s *ScheduleIndexService) Meta(ctx context.Context, semester string) (*resp
 }
 
 func (s *ScheduleIndexService) ensureIndex(ctx context.Context, semester string) error {
-	var count int64
-	if err := s.db.WithContext(ctx).
-		Model(&models.ClassroomSemester{}).
-		Where("semester = ?", semester).
-		Count(&count).Error; err != nil {
+	var id uint
+	if err := s.db.WithContext(ctx).Model(&models.ClassroomSemester{}).
+		Select("id").Where("semester = ?", semester).Limit(1).Scan(&id).Error; err != nil {
 		return apperr.Wrap(constant.ScheduleIndexQueryFailed, err)
 	}
-	if count == 0 {
+	if id == 0 {
 		return apperr.New(constant.ScheduleIndexNotBuilt)
 	}
 	return nil
@@ -398,7 +395,7 @@ func (s *ScheduleIndexService) currentWeek(ctx context.Context, semester string)
 
 func (s *ScheduleIndexService) loadSemestersConfig(ctx context.Context) (scheduleindex.SemestersConfig, error) {
 	var cfg models.SystemConfig
-	if err := s.db.WithContext(ctx).Where("`key` = ?", constant.ConfigKeySemesters).First(&cfg).Error; err != nil {
+	if err := s.db.WithContext(ctx).Select("value").Where("`key` = ?", constant.ConfigKeySemesters).First(&cfg).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return scheduleindex.SemestersConfig{}, nil
 		}

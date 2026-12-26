@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strconv"
 	"time"
 
@@ -13,14 +15,18 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker/processors"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
 	json "github.com/bytedance/sonic"
+	"github.com/redis/go-redis/v9"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
 type QuestionService struct {
 	db             *gorm.DB
 	featureService *FeatureService
+	loads          singleflight.Group
 }
 
 func NewQuestionService(db *gorm.DB, featureService *FeatureService) *QuestionService {
@@ -44,127 +50,118 @@ func (s *QuestionService) GetProjectByID(ctx context.Context, projectID uint) (*
 	return &project, nil
 }
 
-// GetProjects 获取项目列表
-// 灰度规则：若 features 表中存在 review.project.{id} 且 is_enabled=true，则该项目灰度
-// feature 不存在或 is_enabled=false → 公开可见
-func (s *QuestionService) GetProjects(ctx context.Context, userID uint) ([]response.QuestionProjectResponse, error) {
+func (s *QuestionService) loadQuestionProjects(ctx context.Context) ([]response.QuestionProjectResponse, error) {
 	var projects []models.QuestionProject
-
 	if err := s.db.WithContext(ctx).Where("is_active = ?", true).
-		Order("sort ASC, created_at DESC").
-		Find(&projects).Error; err != nil {
+		Order("sort ASC, created_at DESC").Find(&projects).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取项目列表失败: %w", err))
 	}
 
-	// 灰度预加载
-	var enabledGraySet map[string]bool
-	userFeatureSet := make(map[string]bool)
-
-	if s.featureService != nil {
-		enabledGraySet, _ = s.featureService.GetEnabledProjectFeatures(ctx)
-		userFeatures, _ := s.featureService.GetUserFeatures(ctx, userID)
-		for _, f := range userFeatures {
-			userFeatureSet[f] = true
-		}
-	}
-
-	// 过滤灰度项目 + 收集可见项目ID
-	type visibleProject struct {
-		project models.QuestionProject
-	}
-	var visible []visibleProject
-	for _, project := range projects {
-		featureKey := fmt.Sprintf("review.project.%d", project.ID)
-		if enabledGraySet[featureKey] && !userFeatureSet[featureKey] {
-			continue
-		}
-		visible = append(visible, visibleProject{project: project})
-	}
-	if len(visible) == 0 {
-		return []response.QuestionProjectResponse{}, nil
-	}
-
-	// 收集可见项目 ID
-	projectIDs := make([]uint, len(visible))
-	for i, v := range visible {
-		projectIDs[i] = v.project.ID
-	}
-
-	// 批量查询题目数量（一次 GROUP BY 替代 N 次 COUNT）
-	type countRow struct {
+	var counts []struct {
 		ProjectID uint
 		Count     int64
 	}
-	var questionCounts []countRow
-	if err := s.db.WithContext(ctx).Model(&models.Question{}).
-		Select("project_id, COUNT(*) as count").
-		Where("project_id IN ? AND is_active = ? AND parent_id IS NULL", projectIDs, true).
-		Group("project_id").Find(&questionCounts).Error; err != nil {
-		_ = err // question count 降级为 0，不中断请求
-	}
-	qCountMap := make(map[uint]int64, len(questionCounts))
-	for _, r := range questionCounts {
-		qCountMap[r.ProjectID] = r.Count
-	}
-
-	// 构建结果
-	var result []response.QuestionProjectResponse
-	for _, v := range visible {
-		project := v.project
-		questionCount := qCountMap[project.ID]
-
-		// 用户数 & 刷题次数（仅从 Redis 读取，Redis 不可用时返回 0）
-		var userCount int64
-		if cache.GlobalCache != nil {
-			userCount, _ = cache.GlobalCache.SCard(ctx, fmt.Sprintf("project:users:%d", project.ID))
+	if len(projects) > 0 {
+		err := s.db.WithContext(ctx).Model(&models.Question{}).
+			Select("project_id, COUNT(*) AS count").
+			Where("project_id IN ? AND is_active = ? AND parent_id IS NULL", collectProjectIDs(projects), true).
+			Group("project_id").Find(&counts).Error
+		if err != nil {
+			return nil, apperr.Wrap(constant.CommonInternal, err)
 		}
-
-		var usageCount int64
-		if cache.GlobalCache != nil {
-			usageCount, _ = cache.GlobalCache.GetInt(ctx, fmt.Sprintf("project:usage:%d", project.ID))
-		}
-
-		result = append(result, response.ToQuestionProjectResponse(&project, questionCount, userCount, usageCount))
 	}
-
+	byID := make(map[uint]int64, len(counts))
+	for _, row := range counts {
+		byID[row.ProjectID] = row.Count
+	}
+	result := make([]response.QuestionProjectResponse, 0, len(projects))
+	for i := range projects {
+		p := &projects[i]
+		result = append(result, response.ToQuestionProjectResponse(p, byID[p.ID], 0, 0))
+	}
 	return result, nil
 }
 
-// ===================== 获取题目 =====================
-
-// GetQuestions 获取题目列表（只返回题目ID数组，支持顺序/乱序）
-func (s *QuestionService) GetQuestions(ctx context.Context, userID uint, req *request.GetQuestionRequest) (*response.QuestionListResponse, error) {
-	// 更新项目使用次数
-	if err := s.updateProjectUsage(ctx, userID, req.ProjectID); err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新项目使用记录失败: %w", err))
-	}
-	s.markProjectOnline(ctx, req.ProjectID, userID)
-
-	// 获取项目下所有启用的主题目/独立题（parent_id 为 null）的ID
-	var questionIDs []uint
-	query := s.db.WithContext(ctx).Model(&models.Question{}).
-		Where("project_id = ? AND is_active = ? AND parent_id IS NULL", req.ProjectID, true).
-		Select("id")
-
-	if req.Random {
-		// 乱序
-		query = query.Order("RAND()")
-	} else {
-		// 顺序
-		query = query.Order("sort ASC, id ASC")
+// GetProjects 仅共享项目元数据。灰度权限和 Redis 实时统计按请求读取。
+func (s *QuestionService) GetProjects(ctx context.Context, userID uint) ([]response.QuestionProjectResponse, error) {
+	projects, err := questionData(ctx, s, constant.QuestionProjectsKey, func() ([]response.QuestionProjectResponse, error) {
+		return s.loadQuestionProjects(ctx)
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	if err := query.Pluck("id", &questionIDs).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取题目列表失败: %w", err))
+	var gray map[string]bool
+	var features []string
+	if s.featureService != nil {
+		gray, err = s.featureService.GetEnabledProjectFeatures(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(gray) > 0 {
+			features, _ = s.featureService.GetUserFeatures(ctx, userID)
+		}
+	}
+	result := make([]response.QuestionProjectResponse, 0, len(projects))
+	for _, p := range projects {
+		key := fmt.Sprintf("review.project.%d", p.ID)
+		if gray[key] && !slices.Contains(features, key) {
+			continue
+		}
+		result = append(result, p)
+	}
+	if len(result) == 0 || cache.GlobalCache == nil {
+		return result, nil
 	}
 
-	return &response.QuestionListResponse{
-		QuestionIDs: questionIDs,
-	}, nil
+	pipe := cache.GlobalCache.Pipeline()
+	users := make([]*redis.IntCmd, len(result))
+	usage := make([]*redis.StringCmd, len(result))
+	for i, p := range result {
+		users[i] = pipe.SCard(ctx, fmt.Sprintf("project:users:%d", p.ID))
+		usage[i] = pipe.Get(ctx, fmt.Sprintf("project:usage:%d", p.ID))
+	}
+	// 缺失的计数按 0 展示，避免逐项目回退到 MySQL。
+	_, _ = pipe.Exec(ctx)
+	for i := range result {
+		result[i].UserCount = users[i].Val()
+		result[i].UsageCount, _ = usage[i].Int64()
+	}
+	return result, nil
 }
 
-// toQuestionResponseWithUsage 转换题目为usage map
-func (s *QuestionService) toQuestionResponseWithUsage(question *models.Question, usageMap map[uint]*models.UserQuestionUsage) response.QuestionResponse {
+// GetQuestions 只缓存有序 ID，乱序请求在独立副本上洗牌。
+func (s *QuestionService) GetQuestions(ctx context.Context, userID uint, req *request.GetQuestionRequest) (*response.QuestionListResponse, error) {
+	key := fmt.Sprintf(constant.QuestionListKey, req.ProjectID)
+	ids, err := questionData(ctx, s, key, func() ([]uint, error) {
+		var ids []uint
+		err := s.db.WithContext(ctx).Model(&models.Question{}).
+			Where("project_id = ? AND is_active = ? AND parent_id IS NULL", req.ProjectID, true).
+			Order("sort ASC, id ASC").Pluck("id", &ids).Error
+		if err != nil {
+			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("获取题目列表失败: %w", err))
+		}
+		return ids, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	task := processors.QuestionTask{
+		Type: constant.TaskTypeUsage, UserID: userID, ProjectID: req.ProjectID, Time: time.Now(),
+	}
+	if err := enqueueQuestionUsage(ctx, req.ProjectID, &task); err != nil {
+		return nil, err
+	}
+	if req.Random {
+		ids = slices.Clone(ids)
+		rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
+	}
+	return &response.QuestionListResponse{QuestionIDs: ids}, nil
+}
+
+// 静态部分只在缓存未命中时构造。
+func toQuestionResponse(question *models.Question) response.QuestionResponse {
 	resp := response.QuestionResponse{
 		ID:        question.ID,
 		ProjectID: question.ProjectID,
@@ -185,170 +182,131 @@ func (s *QuestionService) toQuestionResponseWithUsage(question *models.Question,
 		resp.Options = options
 	}
 
-	// 填充用户使用统计
-	if usage, ok := usageMap[question.ID]; ok {
-		resp.StudyCount = usage.StudyCount
-		resp.PracticeCount = usage.PracticeCount
-	}
-
 	// 转换子题
 	if len(question.SubQuestions) > 0 {
-		for _, subQ := range question.SubQuestions {
-			resp.SubQuestions = append(resp.SubQuestions, s.toQuestionResponseWithUsage(&subQ, usageMap))
+		for i := range question.SubQuestions {
+			resp.SubQuestions = append(resp.SubQuestions, toQuestionResponse(&question.SubQuestions[i]))
 		}
 	}
 
 	return resp
 }
 
-// getQuestionByID 获取题目（内部使用）
-func (s *QuestionService) getQuestionByID(ctx context.Context, questionID uint) (*models.Question, error) {
-	var question models.Question
-	if err := s.db.WithContext(ctx).Preload("SubQuestions", "is_active = ?", true).First(&question, questionID).Error; err != nil {
+// GetQuestionByID 一次查询取回主、子题的个人统计，不将个人数据写入题目缓存。
+func (s *QuestionService) GetQuestionByID(ctx context.Context, userID, questionID uint) (*response.QuestionResponse, error) {
+	key := fmt.Sprintf(constant.QuestionDetailKey, questionID)
+	question, err := questionData(ctx, s, key, func() (response.QuestionResponse, error) {
+		var q models.Question
+		err := s.db.WithContext(ctx).Preload("SubQuestions", "is_active = ?", true).First(&q, questionID).Error
 		if err == gorm.ErrRecordNotFound {
-			return nil, apperr.New(constant.QuestionNotFound)
+			return response.QuestionResponse{}, apperr.New(constant.QuestionNotFound)
 		}
+		if err != nil {
+			return response.QuestionResponse{}, apperr.Wrap(constant.CommonInternal, err)
+		}
+		if !q.IsActive {
+			return response.QuestionResponse{}, apperr.New(constant.QuestionDisabled)
+		}
+		return toQuestionResponse(&q), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.markProjectOnline(ctx, question.ProjectID, userID)
+
+	question.SubQuestions = slices.Clone(question.SubQuestions)
+	ids := make([]uint, 0, 1+len(question.SubQuestions))
+	ids = append(ids, question.ID)
+	targets := map[uint]*response.QuestionResponse{question.ID: &question}
+	for i := range question.SubQuestions {
+		sub := &question.SubQuestions[i]
+		ids = append(ids, sub.ID)
+		targets[sub.ID] = sub
+	}
+	var usages []models.UserQuestionUsage
+	if err := s.db.WithContext(ctx).Select("question_id", "study_count", "practice_count").
+		Where("user_id = ? AND question_id IN ?", userID, ids).Find(&usages).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, err)
+	}
+	for _, usage := range usages {
+		target := targets[usage.QuestionID]
+		target.StudyCount = usage.StudyCount
+		target.PracticeCount = usage.PracticeCount
 	}
 	return &question, nil
 }
 
-// GetQuestionByID 获取题目详情（公开方法）
-func (s *QuestionService) GetQuestionByID(ctx context.Context, userID, questionID uint) (*response.QuestionResponse, error) {
-	// 获取题目
-	question, err := s.getQuestionByID(ctx, questionID)
-	if err != nil {
-		return nil, err
-	}
-
-	// 检查题目是否启用
-	if !question.IsActive {
-		return nil, apperr.New(constant.QuestionDisabled)
-	}
-	s.markProjectOnline(ctx, question.ProjectID, userID)
-
-	// 获取用户使用记录
-	var usage models.UserQuestionUsage
-	s.db.WithContext(ctx).Where("user_id = ? AND question_id = ?", userID, questionID).First(&usage)
-
-	// 批量获取子题的使用记录
-	var subQuestionIDs []uint
-	for _, subQ := range question.SubQuestions {
-		subQuestionIDs = append(subQuestionIDs, subQ.ID)
-	}
-
-	var usages []models.UserQuestionUsage
-	if len(subQuestionIDs) > 0 {
-		s.db.WithContext(ctx).Where("user_id = ? AND question_id IN ?", userID, subQuestionIDs).Find(&usages)
-	}
-
-	// 构建 usage map
-	usageMap := make(map[uint]*models.UserQuestionUsage)
-	if usage.ID > 0 {
-		usageMap[questionID] = &usage
-	}
-	for i := range usages {
-		usageMap[usages[i].QuestionID] = &usages[i]
-	}
-
-	// 转换为响应格式
-	result := s.toQuestionResponseWithUsage(question, usageMap)
-	return &result, nil
-}
-
-// ===================== 记录操作 =====================
-
-// RecordStudy 记录学习（仅记录学习次数）
 func (s *QuestionService) RecordStudy(ctx context.Context, userID uint, req *request.RecordStudyRequest) error {
-	// 验证题目存在
-	question, err := s.getQuestionByID(ctx, req.QuestionID)
-	if err != nil {
-		return err
-	}
-
-	now := time.Now()
-	// 将任务推送到 Redis 队列
-	task := processors.QuestionTask{
-		Type:       constant.TaskTypeStudy,
-		UserID:     userID,
-		QuestionID: req.QuestionID,
-		Time:       now,
-	}
-	taskData, _ := json.Marshal(task)
-
-	if cache.GlobalCache != nil {
-		_, _ = cache.GlobalCache.LPush(ctx, "sync:question:usage", string(taskData))
-	}
-
-	// 更新 Redis 中的项目刷题次数
-	usageKey := fmt.Sprintf("project:usage:%d", question.ProjectID)
-	if cache.GlobalCache != nil {
-		_, _ = cache.GlobalCache.Incr(ctx, usageKey)
-	}
-
-	s.markProjectOnline(ctx, question.ProjectID, userID)
-
-	return nil
+	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypeStudy)
 }
 
-// SubmitPractice 提交做题（仅记录做题次数）
 func (s *QuestionService) SubmitPractice(ctx context.Context, userID uint, req *request.SubmitPracticeRequest) error {
-	// 验证题目存在
-	question, err := s.getQuestionByID(ctx, req.QuestionID)
+	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypePractice)
+}
+
+func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID uint, action string) error {
+	// 以服务端的归属为准，提交无需加载题干、选项和子题。
+	key := fmt.Sprintf(constant.QuestionProjectIDKey, questionID)
+	projectID, err := questionData(ctx, s, key, func() (uint, error) {
+		var q models.Question
+		err := s.db.WithContext(ctx).Select("project_id").Take(&q, questionID).Error
+		if err == gorm.ErrRecordNotFound {
+			return 0, apperr.New(constant.QuestionNotFound)
+		}
+		if err != nil {
+			return 0, apperr.Wrap(constant.CommonInternal, err)
+		}
+		return q.ProjectID, nil
+	})
 	if err != nil {
 		return err
 	}
 
-	now := time.Now()
-	// 将任务推送到 Redis 队列
 	task := processors.QuestionTask{
-		Type:       constant.TaskTypePractice,
-		UserID:     userID,
-		QuestionID: req.QuestionID,
-		Time:       now,
+		Type: action, UserID: userID, QuestionID: questionID, Time: time.Now(),
 	}
-	taskData, _ := json.Marshal(task)
-
-	if cache.GlobalCache != nil {
-		_, _ = cache.GlobalCache.LPush(ctx, "sync:question:usage", string(taskData))
-	}
-
-	// 更新 Redis 中的项目刷题次数
-	usageKey := fmt.Sprintf("project:usage:%d", question.ProjectID)
-	if cache.GlobalCache != nil {
-		_, _ = cache.GlobalCache.Incr(ctx, usageKey)
-	}
-
-	s.markProjectOnline(ctx, question.ProjectID, userID)
-
-	return nil
+	return enqueueQuestionUsage(ctx, projectID, &task)
 }
 
-// ===================== 辅助函数 =====================
+// 先入队再更新展示统计。统计键异常时任务已经受理，避免客户端重试造成重复计数。
+var pushQuestionUsage = redis.NewScript(`
+if redis.call('LLEN', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
+redis.call('LPUSH', KEYS[1], ARGV[2])
+local count
+if ARGV[3] == 'usage' then
+    count = redis.pcall('SADD', KEYS[2], ARGV[4])
+else
+    count = redis.pcall('INCR', KEYS[2])
+end
+local online = redis.pcall('ZADD', KEYS[3], ARGV[5], ARGV[4])
+if type(count) == 'table' or type(online) == 'table' then return -1 end
+return 1
+`)
 
-// updateProjectUsage 更新项目使用次数
-func (s *QuestionService) updateProjectUsage(ctx context.Context, userID, projectID uint) error {
-	now := time.Now()
-
-	// 将任务推送到 Redis 队列
-	task := processors.QuestionTask{
-		Type:      constant.TaskTypeUsage,
-		UserID:    userID,
-		ProjectID: projectID,
-		Time:      now,
+func enqueueQuestionUsage(ctx context.Context, projectID uint, task *processors.QuestionTask) error {
+	if cache.GlobalCache == nil {
+		return apperr.New(constant.CommonServiceUnavailable)
 	}
-	taskData, _ := json.Marshal(task)
-
-	if cache.GlobalCache != nil {
-		_, _ = cache.GlobalCache.LPush(ctx, "sync:question:usage", string(taskData))
+	data, err := task.Marshal()
+	if err != nil {
+		return apperr.Wrap(constant.CommonInternal, err)
 	}
-
-	// 更新 Redis 中的用户集合
-	userSetKey := fmt.Sprintf("project:users:%d", projectID)
-	if cache.GlobalCache != nil {
-		_, _ = cache.GlobalCache.SAdd(ctx, userSetKey, strconv.FormatUint(uint64(userID), 10))
+	countKey := fmt.Sprintf("project:usage:%d", projectID)
+	if task.Type == constant.TaskTypeUsage {
+		countKey = fmt.Sprintf("project:users:%d", projectID)
 	}
-
+	keys := []string{constant.QuestionUsageQueue, countKey, fmt.Sprintf("online:project:%d", projectID)}
+	status, err := cache.GlobalCache.RunScript(ctx, pushQuestionUsage, keys,
+		constant.QuestionQueueLimit, data, task.Type, task.UserID, task.Time.Unix()).Int()
+	if err != nil {
+		return apperr.Wrap(constant.CommonServiceUnavailable, err)
+	}
+	if status == 0 {
+		return apperr.Wrap(constant.CommonServiceUnavailable, fmt.Errorf("刷题队列已达上限 %d", constant.QuestionQueueLimit))
+	}
+	if status < 0 {
+		logger.WarnCtx(ctx, map[string]any{"action": "project_stat_update_failed", "project_id": projectID})
+	}
 	return nil
 }
 

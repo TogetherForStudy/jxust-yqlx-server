@@ -53,39 +53,32 @@ func AuthMiddleware(cfg *config.Config, ca cache.Cache) gin.HandlerFunc {
 			return
 		}
 
-		blocked, err := ca.Exists(c.Request.Context(), fmt.Sprintf(constant.AuthBlockedKeyFormat, claims.UserID))
-		if err != nil {
+		// 三项状态仍逐请求检查，合并到一次 Redis 往返。最后一个 GET 允许键不存在。
+		reqCtx := c.Request.Context()
+		pipe := ca.Pipeline()
+		blocked := pipe.Exists(reqCtx, fmt.Sprintf(constant.AuthBlockedKeyFormat, claims.UserID))
+		revokedSession := pipe.Exists(reqCtx, fmt.Sprintf(constant.AuthRevokedSessionKeyFormat, claims.SID))
+		revokedAt := pipe.Get(reqCtx, fmt.Sprintf(constant.AuthRevokedBeforeKeyFormat, claims.UserID))
+		if _, err := pipe.Exec(reqCtx); err != nil && !errors.Is(err, rediscache.Nil) {
 			helper.HandleErrCode(c, constant.AuthStateReadFailed)
 			c.Abort()
 			return
 		}
-		if blocked {
+		if blocked.Val() > 0 {
 			logAuthRejected(c, "blocked_user", claims.UserID, claims.SID)
 			helper.HandleErrCode(c, constant.AuthAccountBlocked)
 			c.Abort()
 			return
 		}
 
-		revokedSession, err := ca.Exists(c.Request.Context(), fmt.Sprintf(constant.AuthRevokedSessionKeyFormat, claims.SID))
-		if err != nil {
-			helper.HandleErrCode(c, constant.AuthStateReadFailed)
-			c.Abort()
-			return
-		}
-		if revokedSession {
+		if revokedSession.Val() > 0 {
 			logAuthRejected(c, "revoked_session", claims.UserID, claims.SID)
 			helper.HandleErrCode(c, constant.AuthSessionInvalid)
 			c.Abort()
 			return
 		}
 
-		revokedBeforeStr, err := ca.Get(c.Request.Context(), fmt.Sprintf(constant.AuthRevokedBeforeKeyFormat, claims.UserID))
-		if err != nil && !errors.Is(err, rediscache.Nil) {
-			helper.HandleErrCode(c, constant.AuthStateReadFailed)
-			c.Abort()
-			return
-		}
-		if err == nil && revokedBeforeStr != "" {
+		if revokedBeforeStr := revokedAt.Val(); revokedBeforeStr != "" {
 			revokedBefore, parseErr := strconv.ParseInt(revokedBeforeStr, 10, 64)
 			if parseErr != nil {
 				helper.HandleErrCode(c, constant.AuthStateParseFailed)

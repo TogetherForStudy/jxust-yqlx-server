@@ -231,54 +231,35 @@ func (s *PointsService) GetUserPointsStats(ctx context.Context, userID uint) (ma
 	// 获取排名
 	var rank int64
 	if err := s.db.WithContext(ctx).Model(&models.User{}).
-		Where("points > (SELECT points FROM users WHERE id = ?)", userID).
+		Where("points > ?", userPoints.Points).
 		Count(&rank).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询用户积分排名失败：%w", err))
 	}
 	stats["rank"] = rank + 1
 
-	// 按 source 分组统计各类来源的积分汇总
-	// 统计获得的积分（按 source 分组）
-	var earnedStats []struct {
-		Source string `gorm:"column:source"`
-		Points int64  `gorm:"column:points"`
+	// 一次按类型和来源分组，保留只有收入或只有支出的来源。
+	var totals []struct {
+		Type   models.PointsTransactionType
+		Source string
+		Points int64
 	}
 	if err := s.db.WithContext(ctx).Model(&models.PointsTransaction{}).
-		Where("user_id = ? AND type = ?", userID, models.PointsTransactionTypeEarn).
-		Select("source, COALESCE(SUM(points), 0) as points").
-		Group("source").
-		Find(&earnedStats).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询积分获取统计失败：%w", err))
+		Where("user_id = ? AND type IN (?, ?)", userID, models.PointsTransactionTypeEarn, models.PointsTransactionTypeSpend).
+		Select("type, source, SUM(CASE WHEN type = ? THEN ABS(points) ELSE points END) AS points", models.PointsTransactionTypeSpend).
+		Group("type, source").Scan(&totals).Error; err != nil {
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询积分统计失败：%w", err))
 	}
-
-	// 统计消耗的积分（按 source 分组）
-	var spentStats []struct {
-		Source string `gorm:"column:source"`
-		Points int64  `gorm:"column:points"`
-	}
-	if err := s.db.WithContext(ctx).Model(&models.PointsTransaction{}).
-		Where("user_id = ? AND type = ?", userID, models.PointsTransactionTypeSpend).
-		Select("source, COALESCE(SUM(ABS(points)), 0) as points").
-		Group("source").
-		Find(&spentStats).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询积分消费统计失败：%w", err))
-	}
-
-	// 合并统计结果
 	sourceMap := make(map[string]map[string]int64)
-	for _, stat := range earnedStats {
+	for _, stat := range totals {
 		if sourceMap[stat.Source] == nil {
 			sourceMap[stat.Source] = make(map[string]int64)
 		}
-		sourceMap[stat.Source]["earned"] = stat.Points
-	}
-	for _, stat := range spentStats {
-		if sourceMap[stat.Source] == nil {
-			sourceMap[stat.Source] = make(map[string]int64)
+		key := "earned"
+		if stat.Type == models.PointsTransactionTypeSpend {
+			key = "spent"
 		}
-		sourceMap[stat.Source]["spent"] = stat.Points
+		sourceMap[stat.Source][key] = stat.Points
 	}
-
 	stats["source_stats"] = sourceMap
 
 	return stats, nil

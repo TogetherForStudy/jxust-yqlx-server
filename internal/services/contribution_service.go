@@ -96,18 +96,15 @@ func (s *ContributionService) GetContributions(ctx context.Context, userID uint,
 		Preload("Reviewer", func(db *gorm.DB) *gorm.DB {
 			return db.Select("id, nickname")
 		}).
-		Preload("Notification").
+		Preload("Notification", func(db *gorm.DB) *gorm.DB {
+			return db.Omit("Content")
+		}).
 		Find(&contributions).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
-	// 转换为响应格式
-	var contributionResponses []response.ContributionResponse
-	for _, contribution := range contributions {
-		contributionResponse, err := s.convertToResponse(ctx, &contribution)
-		if err != nil {
-			return nil, err
-		}
-		contributionResponses = append(contributionResponses, *contributionResponse)
+	contributionResponses, err := s.contributionResponses(ctx, contributions)
+	if err != nil {
+		return nil, err
 	}
 
 	return &response.PageResponse{
@@ -125,7 +122,9 @@ func (s *ContributionService) GetContributionByID(ctx context.Context, contribut
 		return db.Select("id, nickname")
 	}).Preload("Reviewer", func(db *gorm.DB) *gorm.DB {
 		return db.Select("id, nickname")
-	}).Preload("Notification").WithContext(ctx).First(&contribution, contributionID).Error; err != nil {
+	}).Preload("Notification", func(db *gorm.DB) *gorm.DB {
+		return db.Omit("Content")
+	}).WithContext(ctx).First(&contribution, contributionID).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, apperr.New(constant.ContributionNotFound)
 		}
@@ -138,7 +137,11 @@ func (s *ContributionService) GetContributionByID(ctx context.Context, contribut
 		return nil, apperr.New(constant.ContributionForbidden)
 	}
 
-	return s.convertToResponse(ctx, &contribution)
+	items, err := s.contributionResponses(ctx, []models.UserContribution{contribution})
+	if err != nil {
+		return nil, err
+	}
+	return &items[0], nil
 }
 
 // ReviewContribution 审核投稿
@@ -253,111 +256,65 @@ func (s *ContributionService) ReviewContribution(ctx context.Context, contributi
 
 // GetUserContributionStats 获取用户投稿统计
 func (s *ContributionService) GetUserContributionStats(ctx context.Context, userID uint) (map[string]interface{}, error) {
-	stats := make(map[string]interface{})
-
-	// 总投稿数
-	var totalCount int64
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).Where("user_id = ?", userID).Count(&totalCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
+	stats, err := s.contributionStats(ctx, &userID)
+	if err != nil {
+		return nil, err
 	}
-	stats["total_count"] = totalCount
-
-	// 待审核数
-	var pendingCount int64
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("user_id = ? AND status = ?", userID, models.UserContributionStatusPending).
-		Count(&pendingCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats["pending_count"] = pendingCount
-
-	// 已采纳数
-	var approvedCount int64
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("user_id = ? AND status = ?", userID, models.UserContributionStatusApproved).
-		Count(&approvedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats["approved_count"] = approvedCount
-
-	// 已拒绝数
-	var rejectedCount int64
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("user_id = ? AND status = ?", userID, models.UserContributionStatusRejected).
-		Count(&rejectedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats["rejected_count"] = rejectedCount
-
-	// 总获得积分
-	var totalPoints int64
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("user_id = ? AND status = ?", userID, models.UserContributionStatusApproved).
-		Select("COALESCE(SUM(points_awarded), 0)").
-		Scan(&totalPoints).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-	stats["total_points"] = totalPoints
-
-	return stats, nil
+	return map[string]interface{}{
+		"total_count":    stats.TotalCount,
+		"pending_count":  stats.PendingCount,
+		"approved_count": stats.ApprovedCount,
+		"rejected_count": stats.RejectedCount,
+		"total_points":   stats.TotalPoints,
+	}, nil
 }
 
 // GetAdminContributionStats 获取管理员投稿统计（全系统）
 func (s *ContributionService) GetAdminContributionStats(ctx context.Context) (*response.AdminContributionStatsResponse, error) {
+	return s.contributionStats(ctx, nil)
+}
+
+func (s *ContributionService) contributionStats(ctx context.Context, userID *uint) (*response.AdminContributionStatsResponse, error) {
+	query := s.db.WithContext(ctx).Model(&models.UserContribution{})
+	if userID != nil {
+		query = query.Where("user_id = ?", *userID)
+	}
 	stats := &response.AdminContributionStatsResponse{}
-
-	// 总投稿数
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).Count(&stats.TotalCount).Error; err != nil {
+	err := query.Select(`COUNT(*) AS total_count,
+		COUNT(CASE WHEN status = ? THEN 1 END) AS pending_count,
+		COUNT(CASE WHEN status = ? THEN 1 END) AS approved_count,
+		COUNT(CASE WHEN status = ? THEN 1 END) AS rejected_count,
+		COALESCE(SUM(CASE WHEN status = ? THEN points_awarded END), 0) AS total_points`,
+		models.UserContributionStatusPending, models.UserContributionStatusApproved,
+		models.UserContributionStatusRejected, models.UserContributionStatusApproved).
+		Scan(stats).Error
+	if err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, err)
 	}
-
-	// 待审核数
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("status = ?", models.UserContributionStatusPending).
-		Count(&stats.PendingCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 已采纳数
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("status = ?", models.UserContributionStatusApproved).
-		Count(&stats.ApprovedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 已拒绝数
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("status = ?", models.UserContributionStatusRejected).
-		Count(&stats.RejectedCount).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 总发放积分
-	if err := s.db.WithContext(ctx).Model(&models.UserContribution{}).
-		Where("status = ?", models.UserContributionStatusApproved).
-		Select("COALESCE(SUM(points_awarded), 0)").
-		Scan(&stats.TotalPoints).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
 	return stats, nil
 }
 
-// 辅助方法：转换为响应格式
-func (s *ContributionService) convertToResponse(ctx context.Context, contribution *models.UserContribution) (*response.ContributionResponse, error) {
-	// 解析分类
-	var categoryIDs []uint
-	if len(contribution.Categories) > 0 {
-		if err := json.Unmarshal(contribution.Categories, &categoryIDs); err != nil {
-			return nil, apperr.Wrap(constant.CommonInternal, err)
+func (s *ContributionService) contributionResponses(ctx context.Context, contributions []models.UserContribution) ([]response.ContributionResponse, error) {
+	groups := make([][]uint, len(contributions))
+	for i, contribution := range contributions {
+		if len(contribution.Categories) > 0 {
+			if err := json.Unmarshal(contribution.Categories, &groups[i]); err != nil {
+				return nil, apperr.Wrap(constant.CommonInternal, err)
+			}
 		}
 	}
-
-	categories, err := s.getCategoriesByIDs(ctx, categoryIDs)
+	categories, err := loadCategoryGroups(ctx, s.db, groups)
 	if err != nil {
 		return nil, err
 	}
+	var items []response.ContributionResponse
+	for i := range contributions {
+		items = append(items, toContributionResponse(&contributions[i], categories[i]))
+	}
+	return items, nil
+}
 
+func toContributionResponse(contribution *models.UserContribution, categories []response.NotificationCategoryResponse) response.ContributionResponse {
 	// 使用预加载的用户信息
 	var user *response.UserSimpleResponse
 	if contribution.User != nil {
@@ -401,7 +358,7 @@ func (s *ContributionService) convertToResponse(ctx context.Context, contributio
 		}
 	}
 
-	return &response.ContributionResponse{
+	return response.ContributionResponse{
 		ID:             contribution.ID,
 		UserID:         contribution.UserID,
 		User:           user,
@@ -418,38 +375,5 @@ func (s *ContributionService) convertToResponse(ctx context.Context, contributio
 		ReviewedAt:     contribution.ReviewedAt,
 		CreatedAt:      contribution.CreatedAt,
 		UpdatedAt:      contribution.UpdatedAt,
-	}, nil
-}
-
-// 辅助方法：根据分类ID获取分类信息
-func (s *ContributionService) getCategoriesByIDs(ctx context.Context, categoryIDs []uint) ([]response.NotificationCategoryResponse, error) {
-	// 如果分类ID列表为空，直接返回空结果
-	if len(categoryIDs) == 0 {
-		return []response.NotificationCategoryResponse{}, nil
 	}
-
-	// 将uint8切片转换为interface{}切片，避免GORM将其当作二进制数据处理
-	var interfaceIDs []interface{}
-	for _, id := range categoryIDs {
-		interfaceIDs = append(interfaceIDs, id)
-	}
-
-	var categories []models.NotificationCategory
-	if err := s.db.WithContext(ctx).Where("id IN ?", interfaceIDs).Find(&categories).Error; err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	var responses []response.NotificationCategoryResponse
-	for _, category := range categories {
-		responses = append(responses, response.NotificationCategoryResponse{
-			ID:        category.ID,
-			Name:      category.Name,
-			Sort:      category.Sort,
-			IsActive:  category.IsActive,
-			CreatedAt: category.CreatedAt,
-			UpdatedAt: category.UpdatedAt,
-		})
-	}
-
-	return responses, nil
 }

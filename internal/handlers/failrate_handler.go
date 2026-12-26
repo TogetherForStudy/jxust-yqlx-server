@@ -30,7 +30,9 @@ func (h *FailRateHandler) SearchFailRate(c *gin.Context) {
 		req.Page = 1
 	}
 	if req.Size <= 0 {
-		req.Size = 10
+		req.Size = services.FailRateDefaultPageSize
+	} else if req.Size > services.FailRateMaxPageSize {
+		req.Size = services.FailRateMaxPageSize
 	}
 
 	list, total, err := h.service.Search(c, req.Keyword, req.Page, req.Size)

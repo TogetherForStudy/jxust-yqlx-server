@@ -8,9 +8,12 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // RequestRecordMiddleware 通用请求记录中间件
@@ -44,13 +47,20 @@ func RequestRecordMiddleware(db *gorm.DB, pointsService *services.PointsService)
 
 		// ==================== 每日登录积分奖励（保留原有功能） ====================
 		// 获取今天的日期（以服务器时间为准）
-		today := time.Now().Format("2006-01-02")
+		now := time.Now()
+		today := now.Format("2006-01-02")
 		redisKey := fmt.Sprintf("daily_login:%s", today)
 
 		// 原子性检查并添加：使用SAdd的返回值判断
 		// 如果返回1，说明是新添加的（之前不存在）
 		// 如果返回0，说明已经存在
-		added, err := cache.GlobalCache.SAdd(ctx, redisKey, userIDStr)
+		pipe := cache.GlobalCache.Pipeline()
+		login := pipe.SAdd(ctx, redisKey, userIDStr)
+		// 仅当集合还没有过期时间时设置。跨日后保留一天，历史活跃记录在 MySQL。
+		pipe.ExpireNX(ctx, redisKey, constant.DailyLoginCacheTTL)
+		pipe.ZAdd(ctx, "online:system", redis.Z{Score: float64(now.Unix()), Member: userIDStr})
+		_, _ = pipe.Exec(ctx)
+		added, err := login.Result()
 		if err == nil && added > 0 {
 			// 如果是新添加的（added > 0），需要记录到数据库并加积分
 			// 在事务中记录UserActivity并加积分
@@ -61,28 +71,14 @@ func RequestRecordMiddleware(db *gorm.DB, pointsService *services.PointsService)
 					return err
 				}
 
-				// 使用ON DUPLICATE KEY UPDATE处理唯一约束
-				// GORM的Clauses可以处理，但更简单的方式是先查询
-				var activity models.UserActivity
-				err = tx.Where("user_id = ? AND date = ?", uid, date).First(&activity).Error
-
-				if err == gorm.ErrRecordNotFound {
-					// 创建新记录
-					activity = models.UserActivity{
-						UserID:     uid,
-						Date:       date,
-						VisitCount: 1,
-					}
-					if err := tx.Create(&activity).Error; err != nil {
-						return err
-					}
-				} else if err != nil {
+				// 利用 (user_id, date) 唯一索引，省去首次访问的存在性查询。
+				activity := models.UserActivity{UserID: uid, Date: date, VisitCount: 1}
+				updates := clause.Assignments(map[string]any{
+					"visit_count": gorm.Expr("visit_count + 1"),
+					"updated_at":  now,
+				})
+				if err := tx.Clauses(clause.OnConflict{DoUpdates: updates}).Create(&activity).Error; err != nil {
 					return err
-				} else {
-					// 更新访问次数
-					if err := tx.Model(&activity).Update("visit_count", gorm.Expr("visit_count + 1")).Error; err != nil {
-						return err
-					}
 				}
 
 				// 加登录积分（每日登录 +10积分）
@@ -95,13 +91,6 @@ func RequestRecordMiddleware(db *gorm.DB, pointsService *services.PointsService)
 				// 错误已通过事务回滚处理
 			}
 		}
-
-		// ==================== 系统在线人数统计（每个用户独立TTL 1分钟） ====================
-		// 使用 Sorted Set，score 存储时间戳
-		// 每次用户请求时刷新其时间戳，查询时只统计最近1分钟内的用户
-		systemOnlineKey := "online:system"
-		now := float64(time.Now().Unix())
-		_ = cache.GlobalCache.ZAdd(ctx, systemOnlineKey, now, userIDStr)
 
 		c.Next()
 	}

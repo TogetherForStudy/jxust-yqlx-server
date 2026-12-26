@@ -104,28 +104,16 @@ func (s *UserActivityService) UpdateActiveUserRoles(ctx context.Context) error {
 		currentActiveUserMap[ur.UserID] = true
 	}
 
-	// 需要授予角色的用户（增量）
+	// 已有角色且仍满足条件的用户无需变动，剩余的旧角色需要撤销。
 	usersToGrant := make(map[uint]bool)
 	for _, user := range activeUsers {
-		if !currentActiveUserMap[user.UserID] {
+		if currentActiveUserMap[user.UserID] {
+			delete(currentActiveUserMap, user.UserID)
+		} else {
 			usersToGrant[user.UserID] = true
 		}
 	}
-
-	// 需要撤销角色的用户
-	usersToRevoke := make(map[uint]bool)
-	for userID := range currentActiveUserMap {
-		found := false
-		for _, user := range activeUsers {
-			if user.UserID == userID {
-				found = true
-				break
-			}
-		}
-		if !found {
-			usersToRevoke[userID] = true
-		}
-	}
+	usersToRevoke := currentActiveUserMap
 
 	// 授予活跃角色（增量）
 	grantCount := 0

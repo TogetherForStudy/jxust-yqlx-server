@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"fmt"
+	"strconv"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"gorm.io/gorm"
@@ -21,7 +22,7 @@ func seedMeals(db *gorm.DB) error {
 		return err
 	}
 	reader := csv.NewReader(bytes.NewReader(mealCSV))
-	reader.FieldsPerRecord = 3
+	reader.FieldsPerRecord = 4
 	rows, err := reader.ReadAll()
 	if err != nil {
 		return fmt.Errorf("read meals.csv: %w", err)
@@ -30,8 +31,18 @@ func seedMeals(db *gorm.DB) error {
 		return fmt.Errorf("meals.csv contains no meals")
 	}
 	meals := make([]models.Meal, 0, len(rows)-1)
-	for _, row := range rows[1:] {
-		meals = append(meals, models.Meal{Campus: row[0], Name: row[1], Location: row[2], Enabled: true})
+	for i, row := range rows[1:] {
+		supperAvailable, err := strconv.ParseBool(row[3])
+		if err != nil {
+			return fmt.Errorf("meals.csv line %d: invalid supper_available: %w", i+2, err)
+		}
+		meals = append(meals, models.Meal{
+			Campus:          row[0],
+			Name:            row[1],
+			Location:        row[2],
+			Enabled:         true,
+			SupperAvailable: supperAvailable,
+		})
 	}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&meals).Error
 }

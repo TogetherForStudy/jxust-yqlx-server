@@ -21,7 +21,7 @@ type Scheduler struct {
 }
 
 // NewScheduler 创建新的调度器实例
-func NewScheduler(db *gorm.DB) *Scheduler {
+func NewScheduler(db *gorm.DB, materials *services.MaterialService) *Scheduler {
 	// 使用中国时区
 	// 使用内置日志
 	c := cron.New()
@@ -32,7 +32,7 @@ func NewScheduler(db *gorm.DB) *Scheduler {
 	return &Scheduler{
 		cron:                c,
 		db:                  db,
-		materialService:     services.NewMaterialService(db),
+		materialService:     materials,
 		userActivityService: userActivityService,
 	}
 }

@@ -15,4 +15,11 @@ const (
 	UserFeaturesCacheTTL          = 5 * time.Minute    // 用户功能列表缓存5分钟
 	FeatureEnabledCacheTTL        = 10 * time.Minute   // 功能开关缓存10分钟
 	CourseTableBindLimitRecordTTL = 7 * 24 * time.Hour // 课表绑定上限触发记录保留7天
+	MaterialListTTL               = time.Minute
+	MaterialSearchCacheSize       = 64
+	MaterialCacheRowLimit         = 50
+	DictionaryIDsTTL              = 5 * time.Minute
+	DictionaryMaxCachedIDs        = 100_000
+	SnapshotLoadTimeout           = 5 * time.Second
+	DailyLoginCacheTTL            = 48 * time.Hour
 )

@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
@@ -95,22 +97,24 @@ func (s *StatService) GetAllProjectsOnlineCount(ctx context.Context) ([]response
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("查询启用项目列表失败: %w", err))
 	}
 
-	now := float64(time.Now().Unix())
-	minScore := now - 60
-	maxScore := now + 1
-
-	items := make([]response.AllProjectsOnlineStatItem, 0, len(projects))
-	for _, p := range projects {
-		key := fmt.Sprintf("online:project:%d", p.ID)
-		count, err := cache.GlobalCache.ZCount(ctx, key, minScore, maxScore)
-		if err != nil {
-			count = 0 // Redis 查询失败时降级为0
+	now := time.Now().Unix()
+	minScore := strconv.FormatInt(now-60, 10)
+	maxScore := strconv.FormatInt(now+1, 10)
+	pipe := cache.GlobalCache.Pipeline()
+	counts := make([]*redis.IntCmd, len(projects))
+	for i, project := range projects {
+		key := fmt.Sprintf("online:project:%d", project.ID)
+		counts[i] = pipe.ZCount(ctx, key, minScore, maxScore)
+	}
+	// 每条命令单独取值，失败的项目仍按 0 返回。
+	_, _ = pipe.Exec(ctx)
+	items := make([]response.AllProjectsOnlineStatItem, len(projects))
+	for i, project := range projects {
+		items[i] = response.AllProjectsOnlineStatItem{
+			ProjectID:   project.ID,
+			ProjectName: project.Name,
+			OnlineCount: counts[i].Val(),
 		}
-		items = append(items, response.AllProjectsOnlineStatItem{
-			ProjectID:   p.ID,
-			ProjectName: p.Name,
-			OnlineCount: count,
-		})
 	}
 
 	return items, nil

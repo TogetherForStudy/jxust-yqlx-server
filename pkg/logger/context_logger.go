@@ -2,6 +2,7 @@ package logger
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -16,16 +17,20 @@ func NewStructuredClsLogging(level constant.LogLevel, msg map[string]string) *te
 
 // mergeContextAndMessage merges context fields and custom message fields
 func mergeContextAndMessage(ctx context.Context, msg map[string]any) map[string]string {
-	m1 := parserCtxToMapStringString(ctx)
-	m2 := parserMapStringAnyToMapStringString(msg)
-	for k, v := range m2 {
-		m1[k] = v
+	merged := parserCtxToMapStringString(ctx, len(msg))
+	for key, value := range msg {
+		if str, ok := value.(string); ok {
+			merged[key] = str
+		} else {
+			merged[key] = fmt.Sprint(value)
+		}
 	}
-	return m1
+	return merged
 }
 
 // logWithLevel writes structured fields to zap and optionally sends to CLS
-func logWithLevel(level constant.LogLevel, merged map[string]string, l *tencentcloudclssdkgo.Log) {
+func logWithLevel(level constant.LogLevel, merged map[string]string) {
+	merged["level"] = string(level)
 	fields := make([]any, 0, len(merged)*2)
 	for k, v := range merged {
 		fields = append(fields, k, v)
@@ -44,7 +49,9 @@ func logWithLevel(level constant.LogLevel, merged map[string]string, l *tencentc
 	default:
 		zlog.Infow("", fields...)
 	}
-	safeSendLog(l)
+	if clsEnabled {
+		safeSendLog(NewStructuredClsLogging(level, merged))
+	}
 }
 
 func mergeAndFatal(merged map[string]string) {
@@ -68,29 +75,25 @@ func mergeAndPanic(merged map[string]string) {
 // DebugCtx logs a debug level message with context
 func DebugCtx(ctx context.Context, msg map[string]any) {
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.DebugLevel, merged)
-	logWithLevel(constant.DebugLevel, merged, l)
+	logWithLevel(constant.DebugLevel, merged)
 }
 
 // InfoCtx logs an info level message with context
 func InfoCtx(ctx context.Context, msg map[string]any) {
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.InfoLevel, merged)
-	logWithLevel(constant.InfoLevel, merged, l)
+	logWithLevel(constant.InfoLevel, merged)
 }
 
 // WarnCtx logs a warning level message with context
 func WarnCtx(ctx context.Context, msg map[string]any) {
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.WarnLevel, merged)
-	logWithLevel(constant.WarnLevel, merged, l)
+	logWithLevel(constant.WarnLevel, merged)
 }
 
 // ErrorCtx logs an error level message with context
 func ErrorCtx(ctx context.Context, msg map[string]any) {
 	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.ErrorLevel, merged)
-	logWithLevel(constant.ErrorLevel, merged, l)
+	logWithLevel(constant.ErrorLevel, merged)
 }
 
 // FatalCtx logs a fatal level message with context

@@ -6,6 +6,7 @@ import (
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/config"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
 	"gorm.io/driver/mysql"
@@ -39,8 +40,13 @@ func NewDatabase(cfg *config.Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to configure database: %w", err)
 	}
 
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetMaxOpenConns(100)
+	// 冷启动时鉴权、登录和取题会同时回源，限制小规格机器上的并发建连。
+	maxOpen := cfg.DBMaxOpenConns
+	if maxOpen <= 0 {
+		maxOpen = constant.DefaultDBMaxOpenConns
+	}
+	sqlDB.SetMaxOpenConns(maxOpen)
+	sqlDB.SetMaxIdleConns(min(10, maxOpen))
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
 	return db, nil
@@ -87,6 +93,7 @@ func AutoMigrate(db *gorm.DB) error {
 		&models.Question{},
 		&models.UserProjectUsage{},
 		&models.UserQuestionUsage{},
+		&models.QuestionSyncCheckpoint{},
 		&models.UserActivity{},
 		&models.Dictionary{},
 		&models.Conversation{},

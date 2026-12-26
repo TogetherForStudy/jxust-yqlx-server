@@ -2,7 +2,7 @@ package request
 
 // GetQuestionRequest 获取题目请求
 type GetQuestionRequest struct {
-	ProjectID uint `form:"project_id" binding:"required"`
+	ProjectID uint `form:"project_id" binding:"required,max=4294967295"`
 	Random    bool `form:"random"` // true=乱序，false=顺序（默认顺序）
 }
 

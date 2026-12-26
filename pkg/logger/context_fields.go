@@ -26,17 +26,9 @@ const (
 	ctxKeyIdempotencyKey contextKey = "idempotency_key"
 )
 
-func parserMapStringAnyToMapStringString(m map[string]any) map[string]string {
-	result := make(map[string]string)
-	for k, v := range m {
-		result[k] = fmt.Sprintf("%v", v)
-	}
-	return result
-}
-
 // parserCtxToMapStringString extracts structured logging fields from context
-func parserCtxToMapStringString(ctx context.Context) map[string]string {
-	result := make(map[string]string)
+func parserCtxToMapStringString(ctx context.Context, extraFields int) map[string]string {
+	result := make(map[string]string, 10+extraFields)
 
 	// Extract RequestID
 	result["request_id"] = utils.GetRequestID(ctx)

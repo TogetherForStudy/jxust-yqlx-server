@@ -109,7 +109,6 @@ func InitProjectRedisData(db *gorm.DB) {
 	projectUserSets := syncProjectUserSets(ctx, db, missing)
 	projectUsageCounts := syncProjectUsageCounts(ctx, db, missing)
 
-	noExpiration := time.Duration(0)
 	for _, projectID := range missing {
 		userSetKey := fmt.Sprintf("project:users:%d", projectID)
 		usageKey := fmt.Sprintf("project:usage:%d", projectID)
@@ -120,16 +119,8 @@ func InitProjectRedisData(db *gorm.DB) {
 			}
 		}
 
-		exists, err := cache.GlobalCache.Exists(ctx, usageKey)
-		if err != nil {
-			logger.Warnf("Failed to check usage key for project %d: %v", projectID, err)
-			continue
-		}
-		if exists {
-			continue
-		}
 		usageCount := projectUsageCounts[projectID]
-		if err := cache.GlobalCache.Set(ctx, usageKey, strconv.FormatInt(usageCount, 10), &noExpiration); err != nil {
+		if _, err := cache.GlobalCache.SetNX(ctx, usageKey, strconv.FormatInt(usageCount, 10), 0); err != nil {
 			logger.Warnf("Failed to set usage count for project %d: %v", projectID, err)
 		}
 	}

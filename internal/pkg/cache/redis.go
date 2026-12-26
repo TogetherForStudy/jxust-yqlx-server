@@ -25,6 +25,14 @@ func NewRedisCache(cli redis.RedisClient) Cache {
 	return cache
 }
 
+func (r *redisCache) Pipeline() rediscache.Pipeliner {
+	return r.cli.GetRedisCli().Pipeline()
+}
+
+func (r *redisCache) RunScript(ctx context.Context, script *rediscache.Script, keys []string, args ...any) *rediscache.Cmd {
+	return script.Run(ctx, r.cli.GetRedisCli(), keys, args...)
+}
+
 func (r *redisCache) Get(ctx context.Context, key string) (string, error) {
 	return r.cli.GetRedisCli().Get(ctx, key).Result()
 }
@@ -161,6 +169,10 @@ func (r *redisCache) LPush(ctx context.Context, key string, values ...interface{
 
 func (r *redisCache) RPop(ctx context.Context, key string) (string, error) {
 	return r.cli.GetRedisCli().RPop(ctx, key).Result()
+}
+
+func (r *redisCache) LIndex(ctx context.Context, key string, index int64) (string, error) {
+	return r.cli.GetRedisCli().LIndex(ctx, key, index).Result()
 }
 
 func (r *redisCache) LLen(ctx context.Context, key string) (int64, error) {
