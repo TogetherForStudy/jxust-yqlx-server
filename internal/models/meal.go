@@ -7,6 +7,7 @@ type Meal struct {
 	Campus          string    `gorm:"size:16;not null;uniqueIndex:uk_meal;index:idx_meal_pool" json:"campus"`
 	Name            string    `gorm:"size:64;not null;uniqueIndex:uk_meal" json:"name"`
 	Location        string    `gorm:"size:100;not null;uniqueIndex:uk_meal" json:"location"`
+	Tip             string    `gorm:"type:text;comment:同学建议" json:"tip"`
 	Enabled         bool      `gorm:"not null;index:idx_meal_pool" json:"enabled"`
 	SupperAvailable bool      `gorm:"not null;default:false;comment:是否供应夜宵" json:"supper_available"`
 	CreatedAt       time.Time `json:"created_at"`

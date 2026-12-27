@@ -38,6 +38,7 @@ type MealRankingItem struct {
 	Name     string `json:"name"`
 	Campus   string `json:"campus"`
 	Location string `json:"location"`
+	Tip      string `json:"tip"`
 	Enabled  bool   `json:"enabled"`
 	Votes    int64  `json:"votes"`
 }

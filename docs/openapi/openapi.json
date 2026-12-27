@@ -354,6 +354,9 @@
           "supper_available": {
             "type": "boolean"
           },
+          "tip": {
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -932,6 +935,9 @@
           },
           "supper_available": {
             "type": "boolean"
+          },
+          "tip": {
+            "type": "string"
           }
         },
         "required": [
@@ -1561,6 +1567,10 @@
           },
           "supper_available": {
             "type": "boolean"
+          },
+          "tip": {
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -1874,6 +1884,9 @@
           },
           "supper_available": {
             "type": "boolean"
+          },
+          "tip": {
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -2769,6 +2782,9 @@
           "supper_available": {
             "type": "boolean"
           },
+          "tip": {
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -2804,6 +2820,9 @@
           "rating": {
             "format": "int32",
             "type": "integer"
+          },
+          "tip": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -2825,6 +2844,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "tip": {
             "type": "string"
           },
           "votes": {
@@ -10467,6 +10489,7 @@
     },
     "/api/v0/admin/meals/{id}": {
       "put": {
+        "description": "tip 为同学建议，省略时保留原值，传空字符串可清空。",
         "operationId": "put_api_v0_admin_meals_id",
         "parameters": [
           {

@@ -156,7 +156,7 @@ func (s *StatService) GetMealStats(ctx context.Context) (*response.MealStatsResp
 		FROM meal_votes WHERE rating IN (1, -1)
 		GROUP BY rating, meal_id
 	)
-	SELECT m.id, m.name, m.campus, m.location, m.enabled, r.rating, r.votes
+	SELECT m.id, m.name, m.campus, m.location, m.tip, m.enabled, r.rating, r.votes
 	FROM ranked AS r JOIN meals AS m ON m.id = r.meal_id
 	WHERE r.position_in_rank <= ?
 	ORDER BY r.rating DESC, r.position_in_rank`, constant.MealRankingLimit).Scan(&rankings).Error
