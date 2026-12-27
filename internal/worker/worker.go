@@ -17,6 +17,10 @@ type WorkerConfig struct {
 
 	// ProcessInterval is how often to poll the queue
 	ProcessInterval time.Duration
+	// MaxIdleInterval caps backoff on empty batch polls. Zero keeps fixed polling.
+	MaxIdleInterval time.Duration
+	// Wake coalesces local enqueue notifications while the batch worker is idle.
+	Wake <-chan struct{}
 
 	// BatchSize is the maximum number of tasks to process per poll cycle.
 	// 0 means unlimited (drain entire queue). >0 enables load leveling:
@@ -46,6 +50,8 @@ type Worker struct {
 	cancel     context.CancelFunc
 	wg         sync.WaitGroup
 	retryLimit chan struct{}
+	statsMu    sync.Mutex
+	stats      BatchStats
 }
 
 // NewWorker creates a new worker instance.
@@ -104,19 +110,38 @@ func (w *Worker) run() {
 	ticker := time.NewTicker(w.config.ProcessInterval)
 	defer ticker.Stop()
 
-	process := w.processQueue
 	processor, canBatch := w.processor.(BatchProcessor)
 	queue, canClaim := w.queue.(BatchQueue)
-	if canBatch && canClaim {
-		process = func() { w.processBatches(queue, processor) }
-	}
+	interval := w.config.ProcessInterval
+	wake := w.config.Wake
 	for {
 		select {
 		case <-w.ctx.Done():
 			logger.Info(fmt.Sprintf("Worker '%s' received shutdown signal", w.config.WorkerName))
 			return
+		case _, open := <-wake:
+			if !open {
+				wake = nil
+				continue
+			}
+			// 正常消费时仍按固定窗口合并，只有空闲退避时才提前唤醒。
+			if interval == w.config.ProcessInterval {
+				continue
+			}
 		case <-ticker.C:
-			process()
+		}
+		if !canBatch || !canClaim {
+			w.processQueue()
+			continue
+		}
+		processed := w.processBatches(queue, processor)
+		next := w.config.ProcessInterval
+		if processed == 0 && w.config.MaxIdleInterval > next {
+			next = min(interval*2, w.config.MaxIdleInterval)
+		}
+		if next != interval {
+			interval = next
+			ticker.Reset(interval)
 		}
 	}
 }

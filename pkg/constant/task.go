@@ -1,5 +1,9 @@
 package constant
 
+import "time"
+
+const RuntimeStatsInterval = time.Minute
+
 // Task Types
 const (
 	TaskTypeStudy    = "study"

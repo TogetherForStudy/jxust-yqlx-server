@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/config"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker/processors"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -30,13 +31,15 @@ func InitializeWorkers(db *gorm.DB) *worker.WorkerManager {
 	cfg := worker.WorkerConfig{
 		QueueKey:        constant.QuestionUsageQueue,
 		ProcessInterval: constant.QuestionSyncInterval,
+		MaxIdleInterval: constant.QuestionSyncIdleInterval,
+		Wake:            services.QuestionUsageReady(),
 		BatchSize:       batchSize, // 每轮最多处理 N 条，突发流量分摊到多轮（削峰填谷）
 		MaxRetries:      3,
 		WorkerName:      "question-sync-worker",
 	}
 
 	questionWorker := worker.NewWorker(cfg, questionProcessor, queueProvider)
-	if err := manager.RegisterWorker("question-sync", questionWorker); err != nil {
+	if err := manager.RegisterWorker(constant.QuestionSyncWorker, questionWorker); err != nil {
 		logger.Warnf("Failed to register question sync worker: %v", err)
 	} else {
 		logger.Info("Question sync worker registered")

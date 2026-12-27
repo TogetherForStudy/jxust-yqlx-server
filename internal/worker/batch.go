@@ -25,21 +25,56 @@ type BatchProcessor interface {
 	ProcessBatch(ctx context.Context, batch *Batch) error
 }
 
-func (w *Worker) processBatches(queue BatchQueue, processor BatchProcessor) {
+// BatchStats 统计已确认的批次，耗时覆盖领取、处理和确认。
+type BatchStats struct {
+	Batches, Tasks, EmptyPolls, Failures int
+	MaxSize                              int
+	TotalDuration, MaxDuration           time.Duration
+}
+
+func (w *Worker) recordBatch(n int, err error, duration time.Duration) {
+	w.statsMu.Lock()
+	defer w.statsMu.Unlock()
+	switch {
+	case err != nil:
+		w.stats.Failures++
+	case n == 0:
+		w.stats.EmptyPolls++
+	default:
+		w.stats.Batches++
+		w.stats.Tasks += n
+		w.stats.MaxSize = max(w.stats.MaxSize, n)
+		w.stats.TotalDuration += duration
+		w.stats.MaxDuration = max(w.stats.MaxDuration, duration)
+	}
+}
+
+func (w *Worker) TakeBatchStats() BatchStats {
+	w.statsMu.Lock()
+	defer w.statsMu.Unlock()
+	stats := w.stats
+	w.stats = BatchStats{}
+	return stats
+}
+
+func (w *Worker) processBatches(queue BatchQueue, processor BatchProcessor) int {
 	attempt := 0
-	for processed := 0; w.ctx.Err() == nil; {
+	processed := 0
+	for w.ctx.Err() == nil {
 		limit := constant.MaxTaskBatchSize
 		if w.config.BatchSize > 0 {
 			limit = min(limit, w.config.BatchSize-processed)
 			if limit <= 0 {
-				return
+				return processed
 			}
 		}
 
+		start := time.Now()
 		n, err := w.processBatch(queue, processor, limit)
+		w.recordBatch(n, err, time.Since(start))
 		if err != nil {
 			if !w.waitForRetry(err, attempt) {
-				return
+				return processed
 			}
 			attempt++
 			continue
@@ -47,9 +82,10 @@ func (w *Worker) processBatches(queue BatchQueue, processor BatchProcessor) {
 		attempt = 0
 		processed += n
 		if n < limit {
-			return
+			return processed
 		}
 	}
+	return processed
 }
 
 // 提交成功才确认。失败时保留原批次，下一轮按批次 ID 幂等重试。

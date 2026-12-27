@@ -16,6 +16,10 @@ const (
 	FeatureEnabledCacheTTL        = 10 * time.Minute   // 功能开关缓存10分钟
 	CourseTableBindLimitRecordTTL = 7 * 24 * time.Hour // 课表绑定上限触发记录保留7天
 	MaterialListTTL               = time.Minute
+	MaterialHotWordsTTL           = 10 * time.Minute
+	MaterialTotalTopTTL           = 5 * time.Minute
+	MaterialWeekTopTTL            = 3 * time.Minute
+	MaterialRefreshGrace          = time.Minute
 	MaterialSearchCacheSize       = 64
 	MaterialCacheRowLimit         = 50
 	DictionaryIDsTTL              = 5 * time.Minute

@@ -268,6 +268,11 @@ func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID
 	return enqueueQuestionUsage(ctx, projectID, &task)
 }
 
+// 本机只合并唤醒信号，任务始终由 Redis 保存，跨实例提交由轮询兜底。
+var questionUsageReady = make(chan struct{}, 1)
+
+func QuestionUsageReady() <-chan struct{} { return questionUsageReady }
+
 // 先入队再更新展示统计。统计键异常时任务已经受理，避免客户端重试造成重复计数。
 var pushQuestionUsage = redis.NewScript(`
 if redis.call('LLEN', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
@@ -303,6 +308,10 @@ func enqueueQuestionUsage(ctx context.Context, projectID uint, task *processors.
 	}
 	if status == 0 {
 		return apperr.Wrap(constant.CommonServiceUnavailable, fmt.Errorf("刷题队列已达上限 %d", constant.QuestionQueueLimit))
+	}
+	select {
+	case questionUsageReady <- struct{}{}:
+	default:
 	}
 	if status < 0 {
 		logger.WarnCtx(ctx, map[string]any{"action": "project_stat_update_failed", "project_id": projectID})

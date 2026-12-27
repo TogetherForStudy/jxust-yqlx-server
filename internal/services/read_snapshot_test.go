@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -27,7 +28,7 @@ func TestMaterialRankingSharesLoadButIsolatesResults(t *testing.T) {
 	for i := range 64 {
 		wg.Go(func() {
 			limit := 1 + i%50
-			rows, err := cachedMaterialList(t.Context(), &ranking, limit, load)
+			rows, err := cachedMaterialList(t.Context(), &ranking, limit, time.Minute, load)
 			if err != nil || len(rows) != limit || rows[0] != 1 {
 				t.Errorf("limit=%d rows=%v err=%v", limit, rows, err)
 				return
@@ -39,10 +40,42 @@ func TestMaterialRankingSharesLoadButIsolatesResults(t *testing.T) {
 	if loads.Load() != 1 {
 		t.Fatalf("shared loads = %d", loads.Load())
 	}
-	rows, err := cachedMaterialList(t.Context(), &ranking, 80, load)
+	rows, err := cachedMaterialList(t.Context(), &ranking, 80, time.Minute, load)
 	if err != nil || len(rows) != 80 {
 		t.Fatalf("large request returned %d rows, err=%v", len(rows), err)
 	}
+}
+
+func TestRankingRefreshAndHardExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		snapshot := readSnapshot[int]{staleFor: time.Minute}
+		loads := 0
+		release := make(chan struct{})
+		load := func(context.Context) ([]int, error) {
+			loads++
+			if loads == 2 {
+				<-release
+			}
+			return []int{loads}, nil
+		}
+		check := func(want int) {
+			t.Helper()
+			rows, err := snapshot.get(t.Context(), time.Minute, load)
+			if err != nil || len(rows) != 1 || rows[0] != want {
+				t.Fatalf("want %d, got %v (%v)", want, rows, err)
+			}
+		}
+		check(1)
+		time.Sleep(time.Minute)
+		check(1)
+		synctest.Wait()
+		check(1)
+		close(release)
+		synctest.Wait()
+		check(2)
+		time.Sleep(2 * time.Minute)
+		check(3)
+	})
 }
 
 func TestSnapshotInvalidationDuringLoad(t *testing.T) {
