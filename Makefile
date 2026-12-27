@@ -14,6 +14,9 @@ else
 PLATFORM_VERSION := unknown
 endif
 
+GOAMD64 ?= v1
+PGO ?= auto
+
 .PHONY: help docker-build build-apiserver openapi test test-coverage clean
 
 help:
@@ -26,18 +29,17 @@ help:
 	@echo "  clean              Clean build artifacts"
 	@echo "  help               Show this help"
 	@echo ""
-	@echo "Environment variables:"
-	@echo "  CGO_ENABLED=1      Enable CGO for supported components"
-	@echo ""
-	@echo "Example:"
-	@echo "   CGO_ENABLED=1 make build-apiserver"
+	@echo "build-apiserver options:"
+	@echo "  GOAMD64=v1        Target AMD64 instruction set level"
+	@echo "  PGO=auto          Go CPU profile path, auto or off"
 
 docker-build:
 	docker build -f cmd/apiserver/Dockerfile -t gojxust-app:nightly .
 
-build-apiserver: # $(or $(CGO_ENABLED),0)
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -v -ldflags "-w -s" -tags="sonic" \
-	-o ./bin/apiserver ./cmd/apiserver
+build-apiserver:
+	GOOS=linux GOARCH=amd64 GOAMD64="$(GOAMD64)" CGO_ENABLED=0 \
+		go build -v -trimpath -pgo="$(PGO)" -ldflags="-w -s" -tags=sonic \
+		-o ./bin/apiserver ./cmd/apiserver
 
 openapi:
 	go run ./scripts/generate_openapi
