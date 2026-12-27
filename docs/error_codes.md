@@ -1,11 +1,9 @@
 # 后端错误码参考
 
-本文面向前端联调与异常处理，内容以当前代码实现为准：
+客户端通过业务码识别错误，通过请求 ID 关联日志。
 
-- 错误码定义：`pkg/constant/error_code.go`
-- 统一错误响应：`internal/handlers/helper/response.go`
-
-注意：仓库内部分旧设计文档仍保留早期 7 位错误码示例，当前服务实际使用的是本文所列的 5 位业务错误码。
+- [错误码定义](../pkg/constant/error_code.go)
+- [统一错误响应](../internal/handlers/helper/response.go)
 
 ## 统一响应格式
 
@@ -54,8 +52,8 @@ Content-Type: application/json
 
 - `/health`
 - 聊天 SSE 流式接口
-- 文件流下载接口
-- MCP 相关接口
+- 文件流和图片响应
+- MCP 协议入口 `/api/mcp`
 - MinIO 代理接口
 
 ## 错误码分组
@@ -138,6 +136,11 @@ Content-Type: application/json
 | `11018` | `401` | `AuthAccountDisabled` | `用户账号已被禁用` |
 | `11019` | `401` | `AuthAccountTempBanned` | `用户账号已被临时封禁` |
 | `11020` | `401` | `AuthAccountKicked` | `账号已被下线，请稍后重试` |
+| `11021` | `401` | `AuthAdminLoginFailed` | `手机号或密码错误` |
+| `11022` | `400` | `AuthAdminPasswordInvalid` | `后台密码必须至少8位且包含字母和数字` |
+| `11023` | `400` | `AuthAdminTargetRoleInvalid` | `目标用户不是后台账号` |
+| `11024` | `409` | `AuthAdminPhoneConflict` | `后台登录手机号已被占用` |
+| `11025` | `400` | `AuthAdminPhoneRequired` | `后台登录手机号不能为空` |
 
 ### 会话
 
@@ -329,7 +332,7 @@ Content-Type: application/json
 
 - `StatusCode = 0` 才视为业务成功
 - 请求失败时优先保留 `RequestId`，便于后端排查
-- `401` 或 `10007`、`11xxx`：按登录失效处理；若有刷新令牌机制，可先尝试刷新
+- HTTP 401 时区分登录、续签与业务请求。业务请求可尝试续签一次，凭据错误和账号限制按具体业务码处理。
 - `403` 或 `10006`：提示无权限，不建议直接重试
 - `404`：用于“资源不存在”或“无权限访问后按不存在处理”的场景，可展示空态或返回上一页
 - `409`：表示状态冲突、重复提交、重复审核、额度限制等，优先展示后端文案
@@ -360,4 +363,3 @@ export function assertBizSuccess<T>(resp: ApiResponse<T>) {
 
 - 本文应与 `pkg/constant/error_code.go` 保持同步
 - 若新增错误码，请同时补充本文档
-- 若与其他旧文档冲突，以当前代码实现和本文为准

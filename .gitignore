@@ -21,15 +21,13 @@ go.work
 
 # Environment variables
 .env*
+!.env.example
 
 # IDE files
 .vscode/
 .idea/
 *.swp
 *.swo
-.claude
-CLAUDE.md
-temp/
 
 # Logs
 *.log
@@ -48,3 +46,13 @@ docker-compose.override.yml
 
 # 生产环境部署片段
 deployment/*.conf
+
+# Local tools and temporary files
+.claude/
+CLAUDE.md
+.opencode/
+.playwright-cli/
+.swc/
+.venv/
+graphify-out/
+temp/

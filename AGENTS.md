@@ -1,104 +1,18 @@
-# AGENTS.md
+# GoJxust 开发约定
 
-## Project Overview
+## 运行与检查
 
-This project is the back-end service for a WeChat mini-program called "GoJxust", designed to provide campus services for Jiangxi University of Science and Technology (JXUST). The application is written in Go and utilizes the Gin web framework. It offers features such-as course selection assistance, course schedules, viewing exam failure rates, and more. The project follows a standard layered architecture, separating concerns into handlers, services, and models.
+- 在仓库根目录使用 Go 1.27.3。沿用环境的 Go 构建缓存。
+- 按[开发指南](docs/development.md)启动 MySQL、Redis 和 `go run ./cmd/apiserver`。本地模板监听 8080，未设置 `SERVER_PORT` 时默认 8085。
+- 开发阶段运行 `make test`。涉及并发或缓存时运行 `go test -race ./...`。使用隔离的测试库执行 [E2E](scripts/e2e_test.py)。
+- `make build-apiserver` 构建 Linux amd64 的 `bin/apiserver`，`make docker-build` 构建镜像。
 
-**Key Technologies:**
+## 修改业务
 
-*   **Language:** Go
-*   **Web Framework:** Gin
-*   **Database:** MySQL
-*   **ORM:** GORM
-*   **Cache:** Redis
-*   **Authentication:** JWT
-*   **Configuration:** Environment variables
-*   **Object Storage:** MinIO
-
-## Code Style and Conventions
-
-1. All handlers and services **MUST** pass the `ctx context.Context` parameter.
-2. Use `helper.SuccessResponse(c, struct_or_msg)` to return successful responses,
-   `helper.ErrorResponse(c, code, msg)` to return error responses, `helper.PageSuccessResponse(c, result, total, page, pageSize)` for paginated responses.
-3. All constants, except for those related to DTOs, are stored in `pkg/constant` .
-
-## Building and Running
-
-The project uses a `Makefile` to streamline common development tasks.
-
-**Build the application:**
-
-```shell
-make build-apiserver
-```
-
-This command builds a Linux binary and places it in the `./bin` directory.
-
-**Run the application:**
-
-The `README.md` suggests running the application directly using `go run`:
-
-```shell
-go run cmd/apiserver/main.go
-```
-
-**Run unit tests:**
-
-```shell
-make test
-```
-
-**Run E2E tests:**
-
-E2E tests are written in Python using httpx. Before running, ensure:
-1. The API server is running in non-release mode (to enable mock login endpoint)
-2. RBAC roles and permissions are initialized in the database
-
-```shell
-# Initialize RBAC data (first time only)
-mysql -u your_username -p your_database < scripts/init_rbac.sql
-
-# Install dependencies
-pip install httpx
-
-# Run E2E tests (server must be running on localhost:8080)
-python scripts/e2e_test.py
-
-# Or specify a custom base URL
-python scripts/e2e_test.py --base-url http://localhost:8085
-```
-
-The E2E test script (`scripts/e2e_test.py`) covers:
-- Public endpoints: health check, reviews, config, heroes, notifications, categories
-- Authenticated endpoints: user profile, reviews CRUD, course table, fail rate, points, contributions, countdowns, study tasks
-- Admin endpoints: reviews management, notifications management, heroes management, config management
-
-**Supported test user types for mock login:**
-- `basic`: Basic user with standard permissions
-- `active`: Active user with additional permissions
-- `verified`: Verified user
-- `operator`: Operator with content management permissions
-- `admin`: Administrator with full permissions
-
-**Build a Docker image:**
-
-```shell
-make docker-build
-```
-
-## Development Conventions
-
-*   **Architecture:** The project follows a layered architecture:
-    *   `internal/handlers`: Contains the HTTP handlers that receive requests and send responses.
-    *   `internal/services`: Contains the business logic.
-    *   `internal/models`: Defines the data structures and interacts with the database.
-    *   `internal/router`: Defines the API routes and wires up the handlers.
-    *   `internal/dto`: Defines data transfer objects for requests and responses.
-    *   `internal/pkg/cache`: Contains caching logic using Redis.
-    *   `internal/middleware`: Contains middleware functions for authentication, logging, etc.
-    *   `internal/config`: Manages application configuration via environment variables, loaded from a `.env` file or yaml config file.
-    *   `pkg/constant`: Contains application-wide constants.
-*   **API Versioning:** The API is versioned under the `/api/v0` path.
-*   **Authentication:** JWT-based authentication is used for protected routes. The authentication middleware is in `internal/middleware/middleware.go`.
-*   **Database Migrations:** The application uses GORM's auto-migration feature to keep the database schema up-to-date.
-*   **Dependency Management:** Go modules are used for dependency management. Dependencies are listed in the `go.mod` file.
+- 路由在 `internal/router/router.go`。Gin handler 从请求提取 `c.Request.Context()`，向服务、数据库和缓存传递 `ctx context.Context`。
+- 参数与返回结构放在 `internal/dto`，表模型放在 `internal/models`。除 DTO 相关常量外，常量集中在 `pkg/constant`。
+- 普通 JSON 响应用 `helper.SuccessResponse`、`helper.PageSuccessResponse`、`helper.HandleError` 或 `helper.HandleErrCode`。错误码和 HTTP 映射见 [error_code.go](pkg/constant/error_code.go)。
+- 微信端使用 Redis 会话，管理网页使用内存访问令牌和 HttpOnly 续签 Cookie。路由按需挂载 RBAC、功能白名单及幂等中间件。详见[认证与授权](docs/authentication.md)。
+- 新权限同时核对 Go 种子、`scripts/init_rbac.sql` 和存量环境的增量授权。新增遥测路由时核对 `pkg/constant/telemetry_routes.go`。
+- 修改路由、DTO 或权限后同步 `scripts/generate_openapi/main.go`，执行 `make openapi` 和 `go test ./scripts/generate_openapi`。错误码变化时更新[错误码表](docs/error_codes.md)。
+- 刷题统计的批次确认、重试与缓存失效约束见[运行架构](docs/architecture.md)。
