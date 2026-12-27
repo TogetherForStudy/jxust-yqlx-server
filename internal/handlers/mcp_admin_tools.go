@@ -665,6 +665,11 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 	if th.mealService == nil {
 		return nil, fmt.Errorf("今天吃什么服务不可用")
 	}
+	availability := request.MealAvailability{
+		LunchAvailable:  params.LunchAvailable,
+		DinnerAvailable: params.DinnerAvailable,
+		SupperAvailable: params.SupperAvailable,
+	}
 	switch params.Action {
 	case "list":
 		page, size := pageOrDefault(params.Page, params.PageSize, 20)
@@ -672,11 +677,11 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 			size = 100
 		}
 		rows, total, err := th.mealService.List(ctx, request.ListMealsRequest{
-			MealPageRequest: request.MealPageRequest{Page: page, Size: size},
-			Campus:          params.Campus,
-			Query:           params.Query,
-			Enabled:         params.Enabled,
-			SupperAvailable: params.SupperAvailable,
+			MealPageRequest:  request.MealPageRequest{Page: page, Size: size},
+			Campus:           params.Campus,
+			Query:            params.Query,
+			Enabled:          params.Enabled,
+			MealAvailability: availability,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("获取菜品列表失败: %w", err)
@@ -690,11 +695,11 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 			return nil, fmt.Errorf("请提供菜品名称")
 		}
 		meal, err := th.mealService.Create(ctx, request.CreateMealRequest{
-			Campus:          params.Campus,
-			Name:            params.Name,
-			Location:        params.Location,
-			Tip:             params.Tip,
-			SupperAvailable: params.SupperAvailable != nil && *params.SupperAvailable,
+			Campus:           params.Campus,
+			Name:             params.Name,
+			Location:         params.Location,
+			Tip:              params.Tip,
+			MealAvailability: availability,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("新增菜品失败: %w", err)
@@ -704,12 +709,12 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 		if params.ID == 0 {
 			return nil, fmt.Errorf("请提供菜品ID")
 		}
-		if params.Enabled == nil && params.SupperAvailable == nil {
-			return nil, fmt.Errorf("请提供 enabled 或 supper_available 状态")
+		if params.Enabled == nil && availability == (request.MealAvailability{}) {
+			return nil, fmt.Errorf("请提供上架状态或至少一个餐段的供应状态")
 		}
 		if err := th.mealService.SetStatus(ctx, params.ID, request.SetMealStatusRequest{
-			Enabled:         params.Enabled,
-			SupperAvailable: params.SupperAvailable,
+			Enabled:          params.Enabled,
+			MealAvailability: availability,
 		}); err != nil {
 			return nil, fmt.Errorf("更新菜品状态失败: %w", err)
 		}

@@ -74,13 +74,26 @@ func (s *MealService) statusForPeriod(ctx context.Context, userID uint, period m
 	return status, nil
 }
 
-func mealDrawQuery(tx *gorm.DB, req request.DrawMealRequest, period mealPeriod) *gorm.DB {
-	query := tx.Where("campus = ? AND enabled = ?", req.Campus, true)
-	if period.name == constant.MealSupper {
+func mealDrawQuery(tx *gorm.DB, userID uint, campus string, period mealPeriod, recent []uint) *gorm.DB {
+	query := tx.Where("campus = ? AND enabled = ?", campus, true)
+	switch period.name {
+	case constant.MealLunch:
+		query = query.Where("lunch_available = ?", true)
+	case constant.MealDinner:
+		query = query.Where("dinner_available = ?", true)
+	case constant.MealSupper:
 		query = query.Where("supper_available = ?", true)
 	}
-	order := clause.OrderBy{Expression: gorm.Expr("(id = ?) ASC, RAND()", req.PreviousID)}
-	return query.Clauses(order, clause.Locking{Strength: "SHARE"})
+
+	// 从最近一次开始逐项避重。候选不足时先允许更早的菜品，再在同一优先级内避开本人差评。
+	args := make([]any, 0, len(recent)+1)
+	for _, id := range recent {
+		args = append(args, id)
+	}
+	args = append(args, userID)
+	order := strings.Repeat("(meals.id = ?) ASC, ", len(recent)) +
+		"EXISTS (SELECT 1 FROM meal_votes v WHERE v.meal_id = meals.id AND v.user_id = ? AND v.rating = -1) ASC, RAND()"
+	return query.Clauses(clause.OrderBy{Expression: gorm.Expr(order, args...)}, clause.Locking{Strength: "SHARE"})
 }
 
 func (s *MealService) Draw(ctx context.Context, userID uint, req request.DrawMealRequest) (*response.MealDrawStatus, error) {
@@ -92,7 +105,15 @@ func (s *MealService) Draw(ctx context.Context, userID uint, req request.DrawMea
 	}
 	var meal models.Meal
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := mealDrawQuery(tx, req, period).Take(&meal).Error; err != nil {
+		var recent []uint
+		if err := tx.Model(&models.MealDraw{}).Where("user_id = ?", userID).
+			Order("id DESC").Limit(constant.MealRecentDraws).Pluck("meal_id", &recent).Error; err != nil {
+			return err
+		}
+		if req.PreviousID != 0 {
+			recent = append([]uint{req.PreviousID}, recent...)
+		}
+		if err := mealDrawQuery(tx, userID, req.Campus, period, recent).Take(&meal).Error; err != nil {
 			return err
 		}
 		start := period.start.Unix()
@@ -140,6 +161,21 @@ func (s *MealService) Rate(ctx context.Context, userID, drawID uint, rating int8
 	return db.Clauses(clause.OnConflict{DoUpdates: clause.AssignmentColumns([]string{"rating", "updated_at"})}).Create(&vote).Error
 }
 
+// 只提交显式传入的餐段，保留其他开关，兼容只认识夜宵字段的客户端。
+func availabilityFields(a request.MealAvailability) map[string]any {
+	fields := make(map[string]any)
+	if a.LunchAvailable != nil {
+		fields["lunch_available"] = *a.LunchAvailable
+	}
+	if a.DinnerAvailable != nil {
+		fields["dinner_available"] = *a.DinnerAvailable
+	}
+	if a.SupperAvailable != nil {
+		fields["supper_available"] = *a.SupperAvailable
+	}
+	return fields
+}
+
 func (s *MealService) List(ctx context.Context, req request.ListMealsRequest) ([]response.AdminMeal, int64, error) {
 	query := s.db.WithContext(ctx).Table("meals AS m")
 	if req.Campus != "" {
@@ -148,9 +184,7 @@ func (s *MealService) List(ctx context.Context, req request.ListMealsRequest) ([
 	if req.Enabled != nil {
 		query = query.Where("m.enabled = ?", *req.Enabled)
 	}
-	if req.SupperAvailable != nil {
-		query = query.Where("m.supper_available = ?", *req.SupperAvailable)
-	}
+	query = query.Where(availabilityFields(req.MealAvailability))
 	if keyword := strings.TrimSpace(req.Query); keyword != "" {
 		pattern := "%" + keyword + "%"
 		query = query.Where("(m.name LIKE ? OR m.location LIKE ?)", pattern, pattern)
@@ -176,7 +210,9 @@ func (s *MealService) Create(ctx context.Context, req request.CreateMealRequest)
 		Location:        strings.TrimSpace(req.Location),
 		Tip:             strings.TrimSpace(req.Tip),
 		Enabled:         true,
-		SupperAvailable: req.SupperAvailable,
+		LunchAvailable:  req.LunchAvailable,
+		DinnerAvailable: req.DinnerAvailable,
+		SupperAvailable: req.SupperAvailable != nil && *req.SupperAvailable,
 	}
 	if meal.Name == "" || len(meal.Tip) > constant.MealTipMaxBytes {
 		return nil, apperr.Validation()
@@ -214,16 +250,10 @@ func (s *MealService) Update(ctx context.Context, id uint, req request.UpdateMea
 		return nil, apperr.New(constant.CommonConflict)
 	}
 
-	meal.Campus = req.Campus
-	meal.Name = name
-	meal.Location = location
-	meal.SupperAvailable = req.SupperAvailable
-	updates := map[string]any{
-		"campus":           meal.Campus,
-		"name":             meal.Name,
-		"location":         meal.Location,
-		"supper_available": meal.SupperAvailable,
-	}
+	updates := availabilityFields(req.MealAvailability)
+	updates["campus"] = req.Campus
+	updates["name"] = name
+	updates["location"] = location
 	if req.Tip != nil {
 		meal.Tip = strings.TrimSpace(*req.Tip)
 		if len(meal.Tip) > constant.MealTipMaxBytes {
@@ -238,13 +268,9 @@ func (s *MealService) Update(ctx context.Context, id uint, req request.UpdateMea
 }
 
 func (s *MealService) SetStatus(ctx context.Context, id uint, req request.SetMealStatusRequest) error {
-	// 只更新本次提交的字段，允许单独关闭上架或夜宵供应。
-	updates := make(map[string]any)
+	updates := availabilityFields(req.MealAvailability)
 	if req.Enabled != nil {
 		updates["enabled"] = *req.Enabled
-	}
-	if req.SupperAvailable != nil {
-		updates["supper_available"] = *req.SupperAvailable
 	}
 	if len(updates) == 0 {
 		return apperr.Validation()

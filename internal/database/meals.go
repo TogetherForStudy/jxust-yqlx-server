@@ -81,6 +81,7 @@ func seedMeals(db *gorm.DB) error {
 			Name:            row[1],
 			Location:        row[2],
 			Enabled:         true,
+			LunchAvailable:  new(!strings.Contains(row[2], "夜市")),
 			SupperAvailable: supperAvailable,
 		})
 	}
