@@ -8,8 +8,16 @@ import (
 
 // WechatLoginResponse 微信登录响应
 type WechatLoginResponse struct {
-	Token                string              `json:"token"` // access token
-	RefreshToken         string              `json:"refresh_token"`
+	Token                 string              `json:"token"` // access token
+	RefreshToken          string              `json:"refresh_token"`
+	RefreshTokenExpiresAt int64               `json:"-"`
+	AccessTokenExpiresAt  int64               `json:"access_token_expires_at"`
+	UserInfo              UserProfileResponse `json:"user_info"`
+}
+
+// AdminBrowserLoginResponse 浏览器续签凭据仅由 HttpOnly Cookie 传递。
+type AdminBrowserLoginResponse struct {
+	Token                string              `json:"token"`
 	AccessTokenExpiresAt int64               `json:"access_token_expires_at"`
 	UserInfo             UserProfileResponse `json:"user_info"`
 }
@@ -41,6 +49,27 @@ type UserProfileResponse struct {
 	PomodoroCount uint              `json:"pomodoro_count"`
 	CreatedAt     time.Time         `json:"created_at"`
 	UpdatedAt     time.Time         `json:"updated_at"`
+}
+
+func NewUserProfile(user models.User, roleTags []string) UserProfileResponse {
+	return UserProfileResponse{
+		ID:            user.ID,
+		Nickname:      user.Nickname,
+		Avatar:        user.Avatar,
+		Phone:         user.Phone,
+		StudentID:     user.StudentID,
+		RealName:      user.RealName,
+		College:       user.College,
+		Major:         user.Major,
+		ClassID:       user.ClassID,
+		Role:          user.Role,
+		RoleTags:      roleTags,
+		Status:        user.Status,
+		Points:        user.Points,
+		PomodoroCount: user.PomodoroCount,
+		CreatedAt:     user.CreatedAt,
+		UpdatedAt:     user.UpdatedAt,
+	}
 }
 
 type AuthSessionSummary struct {

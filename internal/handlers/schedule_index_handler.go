@@ -30,6 +30,7 @@ func (h *ScheduleIndexHandler) EmptyClassrooms(c *gin.Context) {
 		helper.HandleError(c, err)
 		return
 	}
+	c.Set(constant.LogFieldResultCount, result.Total)
 	helper.SuccessResponse(c, result)
 }
 
@@ -48,6 +49,7 @@ func (h *ScheduleIndexHandler) TeacherLocations(c *gin.Context) {
 		helper.HandleError(c, err)
 		return
 	}
+	c.Set(constant.LogFieldResultCount, result.Total)
 	helper.SuccessResponse(c, result)
 }
 
@@ -66,6 +68,7 @@ func (h *ScheduleIndexHandler) AuditCourses(c *gin.Context) {
 		helper.HandleError(c, err)
 		return
 	}
+	c.Set(constant.LogFieldResultCount, result.Total)
 	helper.SuccessResponse(c, result)
 }
 
@@ -80,6 +83,7 @@ func (h *ScheduleIndexHandler) SuggestTeachers(c *gin.Context) {
 		helper.HandleError(c, err)
 		return
 	}
+	c.Set(constant.LogFieldResultCount, len(result.List))
 	helper.SuccessResponse(c, result)
 }
 
@@ -94,6 +98,7 @@ func (h *ScheduleIndexHandler) SuggestCourses(c *gin.Context) {
 		helper.HandleError(c, err)
 		return
 	}
+	c.Set(constant.LogFieldResultCount, len(result.List))
 	helper.SuccessResponse(c, result)
 }
 

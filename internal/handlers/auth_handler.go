@@ -3,7 +3,10 @@ package handlers
 import (
 	"errors"
 	"io"
+	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
@@ -11,21 +14,16 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
-	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 )
 
 type AuthHandler struct {
 	authService *services.AuthService
-	rbacService *services.RBACService
 }
 
-func NewAuthHandler(authService *services.AuthService, rbacService *services.RBACService) *AuthHandler {
-	return &AuthHandler{
-		authService: authService,
-		rbacService: rbacService,
-	}
+func NewAuthHandler(authService *services.AuthService) *AuthHandler {
+	return &AuthHandler{authService: authService}
 }
 
 // WechatLogin 微信小程序登录
@@ -64,6 +62,14 @@ func (h *AuthHandler) MockWechatLogin(c *gin.Context) {
 
 // AdminLogin 管理界面手机号密码登录
 func (h *AuthHandler) AdminLogin(c *gin.Context) {
+	h.adminLogin(c, false)
+}
+
+func (h *AuthHandler) BrowserLogin(c *gin.Context) {
+	h.adminLogin(c, true)
+}
+
+func (h *AuthHandler) adminLogin(c *gin.Context, browser bool) {
 	var req request.AdminLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		helper.HandleError(c, apperr.Wrap(constant.CommonBadRequest, err))
@@ -76,7 +82,56 @@ func (h *AuthHandler) AdminLogin(c *gin.Context) {
 		return
 	}
 
+	if browser {
+		browserLoginResponse(c, result)
+		return
+	}
 	helper.SuccessResponse(c, result)
+}
+
+func setBrowserRefreshCookie(c *gin.Context, token string, expiresAt int64) {
+	cookie := &http.Cookie{
+		Name: constant.AdminRefreshCookie, Value: token, Path: constant.AdminBrowserAuthPath,
+		HttpOnly: true, Expires: time.Unix(expiresAt, 0).UTC(), SameSite: http.SameSiteStrictMode,
+	}
+	// 管理网页和 API 分属两个站点。只有本机联调的 HTTP 来源可以使用非 Secure Cookie。
+	if strings.HasPrefix(c.GetHeader("Origin"), "https://") {
+		cookie.Secure = true
+		cookie.SameSite = http.SameSiteNoneMode
+		cookie.Partitioned = true
+	}
+	if token == "" {
+		cookie.MaxAge = -1
+	}
+	http.SetCookie(c.Writer, cookie)
+}
+
+func browserLoginResponse(c *gin.Context, result *response.WechatLoginResponse) {
+	setBrowserRefreshCookie(c, result.RefreshToken, result.RefreshTokenExpiresAt)
+	helper.SuccessResponse(c, response.AdminBrowserLoginResponse{
+		Token:                result.Token,
+		AccessTokenExpiresAt: result.AccessTokenExpiresAt,
+		UserInfo:             result.UserInfo,
+	})
+}
+
+func (h *AuthHandler) BrowserRefresh(c *gin.Context) {
+	token, err := c.Cookie(constant.AdminRefreshCookie)
+	if err != nil || token == "" {
+		helper.HandleErrCode(c, constant.AuthRefreshTokenSessionNotFound)
+		return
+	}
+	result, err := h.authService.RefreshToken(c.Request.Context(), token, c.Request.UserAgent())
+	if err != nil {
+		appErr := apperr.FromError(err)
+		// 其他标签页可能已轮换了 Cookie，迟到的旧请求不能清空新凭据。
+		if appErr.HTTPStatus == http.StatusUnauthorized && appErr.Code != constant.AuthRefreshTokenExpired {
+			setBrowserRefreshCookie(c, "", 0)
+		}
+		helper.HandleError(c, err)
+		return
+	}
+	browserLoginResponse(c, result)
 }
 
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
@@ -96,6 +151,14 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
+	h.logout(c, false)
+}
+
+func (h *AuthHandler) BrowserLogout(c *gin.Context) {
+	h.logout(c, true)
+}
+
+func (h *AuthHandler) logout(c *gin.Context, browser bool) {
 	userID := helper.GetUserID(c)
 	if userID == 0 {
 		helper.HandleErrCode(c, constant.AuthMissingUserContext)
@@ -108,6 +171,9 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 
+	if browser {
+		setBrowserRefreshCookie(c, "", 0)
+	}
 	helper.SuccessResponse(c, gin.H{"message": "退出成功"})
 }
 
@@ -184,40 +250,8 @@ func (h *AuthHandler) GetProfile(c *gin.Context) {
 		return
 	}
 
-	var roleTags []string
-	if h.rbacService != nil {
-		if snap, err := h.rbacService.GetUserPermissionSnapshot(c.Request.Context(), user.ID); err != nil {
-			logger.WarnGin(c, map[string]any{
-				"action":         "get_user_roles",
-				"message":        "获取用户角色失败",
-				"target_user_id": user.ID,
-				"error":          err.Error(),
-			})
-		} else {
-			roleTags = snap.RoleTags
-		}
-	}
-
-	resp := response.UserProfileResponse{
-		ID:            user.ID,
-		Nickname:      user.Nickname,
-		Avatar:        user.Avatar,
-		Phone:         user.Phone,
-		StudentID:     user.StudentID,
-		RealName:      user.RealName,
-		College:       user.College,
-		Major:         user.Major,
-		ClassID:       user.ClassID,
-		Role:          user.Role,
-		RoleTags:      roleTags,
-		Status:        user.Status,
-		Points:        user.Points,
-		PomodoroCount: user.PomodoroCount,
-		CreatedAt:     user.CreatedAt,
-		UpdatedAt:     user.UpdatedAt,
-	}
-
-	helper.SuccessResponse(c, resp)
+	// 路由上的 RequirePermission 已经读取了当前请求的角色快照。
+	helper.SuccessResponse(c, response.NewUserProfile(*user, c.GetStringSlice("user_roles")))
 }
 
 // UpdateProfile 更新用户资料

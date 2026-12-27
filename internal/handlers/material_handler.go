@@ -58,6 +58,7 @@ func (h *MaterialHandler) GetMaterialList(c *gin.Context) {
 		return
 	}
 
+	c.Set(constant.LogFieldResultCount, total)
 	helper.PageSuccessResponse(c, materials, total, req.Page, req.PageSize)
 }
 
@@ -178,6 +179,7 @@ func (h *MaterialHandler) SearchMaterials(c *gin.Context) {
 		}
 	}
 
+	c.Set(constant.LogFieldResultCount, result.Total)
 	helper.SuccessResponse(c, result)
 }
 

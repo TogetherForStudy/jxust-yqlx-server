@@ -183,10 +183,9 @@ func (g *generator) buildDocument() map[string]any {
 		"components": map[string]any{
 			"securitySchemes": map[string]any{
 				"BearerAuth": map[string]any{
-					"type":         "http",
-					"scheme":       "bearer",
-					"bearerFormat": "JWT",
-					"description":  "使用 `Authorization: Bearer <access_token>` 传递访问令牌",
+					"type":        "http",
+					"scheme":      "bearer",
+					"description": "使用 `Authorization: Bearer <access_token>` 传递访问令牌",
 				},
 			},
 			"parameters": map[string]any{
@@ -417,6 +416,8 @@ func buildTags() []any {
 		tag("Pomodoro", "番茄钟"),
 		tag("Chat", "学习对话"),
 		tag("Stats", "统计"),
+		tag("Telemetry", "匿名遥测"),
+		tag("AdminStats", "管理后台统计"),
 		tag("Dictionary", "词典"),
 		tag("Organizations", "组织"),
 		tag("Features", "功能管理"),
@@ -1111,6 +1112,10 @@ func contains(values []string, target string) bool {
 }
 
 func buildOperations() []operation {
+	browserHeaders := []parameterSpec{
+		{Name: "Origin", In: "header", Required: true, Schema: stringSchema(), Description: "配置的管理端来源"},
+		{Name: "X-Requested-With", In: "header", Required: true, Schema: stringSchema(), Description: "XMLHttpRequest"},
+	}
 	ops := []operation{}
 
 	ops = append(ops,
@@ -1166,6 +1171,26 @@ func buildOperations() []operation {
 			withEnvelopeType[resp.WechatLoginResponse](),
 			withErrors(400, 401),
 		),
+		op("POST", constant.AdminBrowserAuthPath+"/login", "Auth", "管理网页登录",
+			withDescription("通过 HttpOnly Cookie 写入续签凭据。"),
+			withParams(browserHeaders...),
+			withJSONBodyType[req.AdminLoginRequest](),
+			withEnvelopeType[resp.AdminBrowserLoginResponse](),
+			withErrors(400, 401, 403, 503),
+		),
+		op("POST", constant.AdminBrowserAuthPath+"/refresh", "Auth", "管理网页续签",
+			withDescription("使用并轮换 HttpOnly Cookie。"),
+			withParams(browserHeaders...),
+			withParams(parameterSpec{Name: constant.AdminRefreshCookie, In: "cookie", Required: true, Schema: stringSchema()}),
+			withEnvelopeType[resp.AdminBrowserLoginResponse](),
+			withErrors(401, 403, 503),
+		),
+		op("POST", constant.AdminBrowserAuthPath+"/logout", "Auth", "管理网页退出并清除 Cookie",
+			withParams(browserHeaders...),
+			withAuthOnly(),
+			withEnvelopeResponse(messageSchema()),
+			withErrors(401, 403, 503),
+		),
 		op("GET", "/api/v0/reviews/teacher", "Reviews", "按教师查询评价",
 			withParams(
 				queryParam("teacher_name", true, stringSchema(), "教师姓名"),
@@ -1180,6 +1205,11 @@ func buildOperations() []operation {
 		),
 		op("GET", "/api/v0/heroes/", "Heroes", "获取英雄榜",
 			withEnvelopeResponse(arraySchema(stringSchema())),
+		),
+		op("POST", constant.TelemetryIngestPath, "Telemetry", "批量上报匿名遥测事件",
+			withDescription("每批 1～25 条，请求体最多 16 KiB。按事件类型逐条校验，无效事件计入 dropped。限流或限流服务不可用时跳过整批，accepted 和 dropped 均返回 0。"),
+			withJSONBodyType[req.IngestTelemetryRequest](),
+			withEnvelopeType[resp.IngestTelemetryResponse](),
 		),
 		op("POST", "/api/v0/auth/logout", "Auth", "退出当前设备登录",
 			withAuthOnly(),
@@ -1938,6 +1968,18 @@ func buildOperations() []operation {
 			withSecurity(constant.PermissionStatisticManage),
 			withDescription("按北京时间自然日统计近 30 天获得推荐的去重用户数，含今天，日期倒序。好吃、不好吃分别按累计有效票数降序取前 30 名，含已下架菜品，同票按菜品 ID 升序。"),
 			withEnvelopeType[resp.MealStatsResponse](),
+		),
+		op("GET", "/api/v0/admin/stats/telemetry", "AdminStats", "获取匿名遥测聚合统计",
+			withSecurity(constant.PermissionStatisticManage),
+			withDescription("按北京时间自然日统计，含当天。刷题项目按会话数降序取前 10 名。"),
+			withParams(queryParam("days", false, func(*generator) map[string]any {
+				return map[string]any{
+					"type": "integer", "minimum": 1, "maximum": constant.TelemetryMaxStatsDays,
+					"default": constant.TelemetryDefaultStatsDays,
+				}
+			}, "统计天数，省略或非正数取 7，大于 30 取 30")),
+			withEnvelopeType[resp.TelemetryStatsResponse](),
+			withErrors(503),
 		),
 		op("GET", "/api/v0/admin/stats/countdowns/by-user", "AdminStats", "管理员按用户统计倒数日数量",
 			withSecurity(constant.PermissionStatisticManage),

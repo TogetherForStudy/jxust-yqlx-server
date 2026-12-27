@@ -99,6 +99,7 @@ func AutoMigrate(db *gorm.DB) error {
 		&models.Conversation{},
 		&models.ConversationMessage{},
 		&models.MCPToken{},
+		&models.TelemetryDailyMetric{},
 	)
 	if err != nil {
 		return err

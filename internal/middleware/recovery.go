@@ -11,7 +11,7 @@ import (
 )
 
 func RecoveryJSON() gin.HandlerFunc {
-	return gin.CustomRecovery(func(c *gin.Context, recovered any) {
+	handle := func(c *gin.Context, recovered any) {
 		logger.ErrorGin(c, map[string]any{
 			"action":  "panic_recovered",
 			"message": "request panicked",
@@ -19,5 +19,16 @@ func RecoveryJSON() gin.HandlerFunc {
 		})
 		helper.HandleErrCode(c, constant.CommonRequestPanicked)
 		c.Abort()
-	})
+	}
+	standard := gin.CustomRecovery(handle)
+	// Gin 的默认 recovery 在调试模式下会将整个请求头和 URL 写到 stderr。
+	private := gin.CustomRecoveryWithWriter(nil, handle)
+	return func(c *gin.Context) {
+		if c.GetBool(constant.LogFieldStripIdentity) || c.GetBool(constant.LogFieldStripQuery) ||
+			c.GetHeader("Cookie") != "" || c.GetHeader("Authorization") != "" {
+			private(c)
+			return
+		}
+		standard(c)
+	}
 }

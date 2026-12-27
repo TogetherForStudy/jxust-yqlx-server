@@ -20,14 +20,26 @@ import (
 	"gorm.io/gorm"
 )
 
+func configureTrustedProxies(r *gin.Engine, proxies []string) {
+	if err := r.SetTrustedProxies(proxies); err != nil {
+		// Gin 在遇到非法地址前可能已解析部分条目，整组回退为直连模式。
+		_ = r.SetTrustedProxies(nil)
+		logger.Warnf("Invalid TRUSTED_PROXIES, ignoring forwarded client IP headers: %v", err)
+	}
+}
+
 func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.MaterialService) *gin.Engine {
 	r := gin.New()
+	configureTrustedProxies(r, cfg.TrustedProxies)
+	if cfg.GinMode == gin.ReleaseMode && len(cfg.AdminOrigins) == 0 {
+		logger.Warnf("No valid ADMIN_ORIGINS configured, browser admin authentication will reject all origins")
+	}
 	r.HandleMethodNotAllowed = true
 	ca := cache.GlobalCache
 
 	// 添加中间件
 	r.Use(middleware.RequestID())
-	r.Use(middleware.CORS())
+	r.Use(middleware.CORS(cfg))
 	r.Use(middleware.Logger())
 	r.Use(middleware.RecoveryJSON())
 	r.Use(middleware.MCPHostGuard(cfg))
@@ -76,10 +88,11 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	chatService := services.NewChatService(db, cfg)
 	userActivityService := services.NewUserActivityService(db, rbacService)
 	organizationService := services.NewOrganizationService(db)
+	telemetryService := services.NewTelemetryService(db, ca)
 
 	// 初始化处理器
 	rbacHandler := handlers.NewRBACHandler(rbacService)
-	authHandler := handlers.NewAuthHandler(authService, rbacService)
+	authHandler := handlers.NewAuthHandler(authService)
 	reviewHandler := handlers.NewReviewHandler(reviewService)
 	courseTableHandler := handlers.NewCourseTableHandler(courseTableService)
 	scheduleIndexHandler := handlers.NewScheduleIndexHandler(scheduleIndexService)
@@ -107,6 +120,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	userActivityHandler := handlers.NewUserActivityHandler(userActivityService)
 	organizationHandler := handlers.NewOrganizationHandler(organizationService)
 	mcpTokenHandler := handlers.NewMCPTokenHandler(mcpTokenService)
+	telemetryHandler := handlers.NewTelemetryHandler(telemetryService)
 
 	// 健康检查
 	r.GET("/health", func(c *gin.Context) {
@@ -151,6 +165,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			Contribution: contributionService,
 			S3:           s3Service,
 			UserActivity: userActivityService,
+			Telemetry:    telemetryService,
 		})
 		chatService.SetMCPServer(mcpHandler.Server())
 		mcpGroup.Use(middleware.MCPAuthMiddleware(cfg, mcpTokenService, ca))
@@ -162,7 +177,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 
 	v0 := api.Group("/v0")
 	{ // 认证相关路由
-		auth := v0.Group("/auth")
+		auth := v0.Group("/auth", middleware.NoStore())
 		{
 			auth.POST("/wechat-login", authHandler.WechatLogin)
 			auth.POST("/refresh", authHandler.RefreshToken)
@@ -171,9 +186,13 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			}
 		}
 
-		adminAuth := v0.Group("/admin/auth")
+		adminAuth := v0.Group("/admin/auth", middleware.NoStore())
 		{
 			adminAuth.POST("/login", authHandler.AdminLogin)
+			browser := adminAuth.Group("/browser", middleware.AdminBrowserAuth(cfg))
+			browser.POST("/login", authHandler.BrowserLogin)
+			browser.POST("/refresh", authHandler.BrowserRefresh)
+			browser.POST("/logout", middleware.AuthMiddleware(authService), authHandler.BrowserLogout)
 		}
 
 		// 评价相关路由（公开查询）
@@ -194,9 +213,15 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			heroes.GET("/", heroHandler.ListAll)
 		}
 
+		// 匿名遥测上报路由（公开不鉴权，剥离身份与 IP）
+		telemetry := v0.Group("/telemetry")
+		{
+			telemetry.POST("/events", telemetryHandler.IngestEvents)
+		}
+
 		// 需要认证的路由
 		authorized := v0.Group("/")
-		authorized.Use(middleware.AuthMiddleware(cfg, ca))
+		authorized.Use(middleware.AuthMiddleware(authService))
 		authorized.Use(middleware.RequestRecordMiddleware(db, pointsService)) // 通用请求记录中间件（每日登录、在线人数统计）
 		{
 			authorized.GET("/home/overview", homeHandler.Overview)
@@ -537,6 +562,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			adminStats.Use(middleware.RequirePermission(rbacService, constant.PermissionStatisticManage))
 			{
 				adminStats.GET("/meals", statHandler.GetMealStats)
+				adminStats.GET("/telemetry", telemetryHandler.GetAdminTelemetryStats)
 				adminStats.GET("/countdowns/by-user", statHandler.GetCountdownCountsByUser)
 				adminStats.GET("/studytasks/by-user", statHandler.GetStudyTaskCountsByUser)
 				adminStats.GET("/gpa-backups/by-user", statHandler.GetGPABackupCountsByUser)

@@ -52,6 +52,7 @@ func (h *FailRateHandler) SearchFailRate(c *gin.Context) {
 		})
 	}
 
+	c.Set(constant.LogFieldResultCount, total)
 	helper.SuccessResponse(c, response.FailRateListResponse{
 		List:  items,
 		Total: total,
@@ -79,5 +80,6 @@ func (h *FailRateHandler) RandFailRate(c *gin.Context) {
 		})
 	}
 
+	c.Set(constant.LogFieldResultCount, len(items))
 	helper.SuccessResponse(c, response.FailRateListResponse{List: items})
 }

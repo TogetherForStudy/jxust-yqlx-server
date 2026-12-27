@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers/helper"
@@ -49,6 +50,7 @@ type MCPDeps struct {
 	Contribution *services.ContributionService
 	S3           services.S3ServiceInterface
 	UserActivity *services.UserActivityService
+	Telemetry    *services.TelemetryService
 }
 
 type mcpToolHandlers struct {
@@ -76,6 +78,7 @@ type mcpToolHandlers struct {
 	contributionService *services.ContributionService
 	s3Service           services.S3ServiceInterface
 	userActivityService *services.UserActivityService
+	telemetryService    *services.TelemetryService
 }
 
 func NewMCPHandler(deps MCPDeps) *MCPHandler {
@@ -104,9 +107,15 @@ func NewMCPHandler(deps MCPDeps) *MCPHandler {
 		contributionService: deps.Contribution,
 		s3Service:           deps.S3,
 		userActivityService: deps.UserActivity,
+		telemetryService:    deps.Telemetry,
 	}
 
-	mcpServer := server.NewMCPServer("gojxust-mcp-server", "0.1.0", server.WithToolFilter(th.filterTools))
+	mcpServer := server.NewMCPServer(
+		"gojxust-mcp-server",
+		"0.1.0",
+		server.WithToolFilter(th.filterTools),
+		server.WithToolHandlerMiddleware(th.toolTelemetryMiddleware),
+	)
 	th.registerTools(mcpServer)
 	httpServer := server.NewStreamableHTTPServer(mcpServer)
 
@@ -208,6 +217,28 @@ func pageOrDefault(page, size, defaultSize int) (int, int) {
 		size = defaultSize
 	}
 	return page, size
+}
+
+func (th *mcpToolHandlers) toolTelemetryMiddleware(next server.ToolHandlerFunc) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		start := time.Now()
+		res, err := next(ctx, req)
+		latencyMs := time.Since(start).Milliseconds()
+		toolName := req.Params.Name
+		success := err == nil && (res == nil || !res.IsError)
+
+		// 仅记录工具名、耗时与成功标志，不记录任何调用参数或用户标识。
+		logger.InfoCtx(context.Background(), map[string]any{
+			"action":     constant.TelemetryEventMCPToolCall,
+			"mcp_tool":   toolName,
+			"latency_ms": latencyMs,
+			"success":    success,
+		})
+		if th != nil && th.telemetryService != nil {
+			th.telemetryService.RecordMCPToolCall(toolName, latencyMs, success)
+		}
+		return res, err
+	}
 }
 
 func (th *mcpToolHandlers) signNotificationContent(item *response.NotificationResponse) {
