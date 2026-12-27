@@ -43,7 +43,7 @@ type operation struct {
 	Tag                string
 	Summary            string
 	Description        string
-	Security           bool
+	SecurityScheme     string
 	Permission         string
 	DevOnly            bool
 	Idempotent         bool
@@ -169,8 +169,8 @@ func (g *generator) buildDocument() map[string]any {
 		"openapi": "3.0.3",
 		"info": map[string]any{
 			"title":       "GoJxust API",
-			"version":     "1.0.1",
-			"description": "根据 `internal/router/router.go`、handler、DTO 与 service 生成的 OpenAPI 文档。默认 JSON 响应使用 `StatusCode/StatusMessage/RequestId/Result` 信封；`/health`、聊天 SSE、文件流、MCP 与 MinIO 代理属于例外。",
+			"version":     "v0",
+			"description": "接口清单由生成器维护，数据结构从 Go DTO 提取。默认 JSON 响应使用 `StatusCode/StatusMessage/RequestId/Result` 信封；`/health`、聊天 SSE、文件流、MCP 与 MinIO 代理属于例外。",
 		},
 		"servers": []any{
 			map[string]any{
@@ -182,6 +182,10 @@ func (g *generator) buildDocument() map[string]any {
 		"paths": paths,
 		"components": map[string]any{
 			"securitySchemes": map[string]any{
+				"AdminRefreshCookie": map[string]any{
+					"type": "apiKey", "in": "cookie", "name": constant.AdminRefreshCookie,
+					"description": "由浏览器发送，续签成功后轮换。",
+				},
 				"BearerAuth": map[string]any{
 					"type":        "http",
 					"scheme":      "bearer",
@@ -239,8 +243,8 @@ func (g *generator) buildOperation(op operation) map[string]any {
 	if len(params) > 0 {
 		item["parameters"] = params
 	}
-	if op.Security {
-		item["security"] = []any{map[string]any{"BearerAuth": []any{}}}
+	if op.SecurityScheme != "" {
+		item["security"] = []any{map[string]any{op.SecurityScheme: []any{}}}
 	}
 	if op.Permission != "" {
 		item["x-permission"] = op.Permission
@@ -277,7 +281,7 @@ func (g *generator) buildResponses(op operation) map[string]any {
 		400: {},
 		500: {},
 	}
-	if op.Security {
+	if op.SecurityScheme != "" {
 		statuses[401] = struct{}{}
 	}
 	if op.Permission != "" {
@@ -306,6 +310,9 @@ func (g *generator) buildResponses(op operation) map[string]any {
 }
 
 func (g *generator) successResponse(op operation) map[string]any {
+	if op.Method == "HEAD" {
+		return map[string]any{"description": "返回图片响应头"}
+	}
 	switch op.ResponseMode {
 	case responseRawJSON:
 		contentType := op.SuccessContentType
@@ -397,11 +404,18 @@ func jsonResponse(description string, schema map[string]any) map[string]any {
 func buildTags() []any {
 	return []any{
 		tag("Health", "健康检查"),
+		tag("Home", "首页聚合"),
+		tag("Meals", "校园就餐"),
 		tag("MCP", "LLM Tool Calling / MCP 接口"),
 		tag("Auth", "认证与会话"),
 		tag("User", "用户信息"),
 		tag("Reviews", "教师评价"),
 		tag("CourseTable", "课程表"),
+		tag("AdminCourseTables", "课表管理"),
+		tag("ScheduleIndex", "课表索引"),
+		tag("GPA", "绩点备份"),
+		tag("AdminQuestions", "题库管理"),
+		tag("AdminFailRates", "挂科率管理"),
 		tag("FailRate", "挂科率"),
 		tag("Heroes", "英雄榜"),
 		tag("Config", "系统配置"),
@@ -445,6 +459,10 @@ func (g *generator) queryParameters(t reflect.Type) []any {
 			continue
 		}
 
+		if field.Anonymous && field.Tag.Get("form") == "" {
+			params = append(params, g.queryParameters(field.Type)...)
+			continue
+		}
 		name, defaultValue := formFieldName(field)
 		if name == "" || name == "-" {
 			continue
@@ -529,13 +547,17 @@ func withDescription(value string) operationOption {
 
 func withSecurity(permissions ...string) operationOption {
 	return func(op *operation) {
-		op.Security = true
+		op.SecurityScheme = "BearerAuth"
 		op.Permission = strings.Join(permissions, ",")
 	}
 }
 
 func withAuthOnly() operationOption {
-	return func(op *operation) { op.Security = true }
+	return func(op *operation) { op.SecurityScheme = "BearerAuth" }
+}
+
+func withCookieAuth() operationOption {
+	return func(op *operation) { op.SecurityScheme = "AdminRefreshCookie" }
 }
 
 func withDevOnly() operationOption {
@@ -1043,7 +1065,8 @@ func applyBindingConstraints(schema map[string]any, field reflect.StructField) {
 			schema["enum"] = parseEnumValues(strings.TrimPrefix(rule, "oneof="), baseType(field.Type))
 		case strings.HasPrefix(rule, "gt="):
 			if parsed, err := strconv.ParseFloat(strings.TrimPrefix(rule, "gt="), 64); err == nil {
-				schema["exclusiveMinimum"] = parsed
+				schema["minimum"] = parsed
+				schema["exclusiveMinimum"] = true
 			}
 		}
 	}
@@ -1116,6 +1139,10 @@ func buildOperations() []operation {
 		{Name: "Origin", In: "header", Required: true, Schema: stringSchema(), Description: "配置的管理端来源"},
 		{Name: "X-Requested-With", In: "header", Required: true, Schema: stringSchema(), Description: "XMLHttpRequest"},
 	}
+	imageParams := []parameterSpec{
+		pathStringParam("filepath", "图片相对路径，可包含多级目录"),
+		queryParam(constant.ImageSignQueryKey, false, stringSchema(), "启用签名校验时必填，由图片签发接口返回"),
+	}
 	ops := []operation{}
 
 	ops = append(ops,
@@ -1124,6 +1151,12 @@ func buildOperations() []operation {
 				field("status", stringSchema()),
 				field("message", stringSchema()),
 			)),
+		),
+		op("GET", "/images/{filepath}", "Storage", "读取本地图片",
+			withParams(imageParams...), withErrors(403, 404), withBinaryResponse("image/*"),
+		),
+		op("HEAD", "/images/{filepath}", "Storage", "查询本地图片响应头",
+			withParams(imageParams...), withErrors(403, 404),
 		),
 		op("POST", "/api/mcp", "MCP", "MCP HTTP 入口",
 			withAuthOnly(),
@@ -1181,7 +1214,7 @@ func buildOperations() []operation {
 		op("POST", constant.AdminBrowserAuthPath+"/refresh", "Auth", "管理网页续签",
 			withDescription("使用并轮换 HttpOnly Cookie。"),
 			withParams(browserHeaders...),
-			withParams(parameterSpec{Name: constant.AdminRefreshCookie, In: "cookie", Required: true, Schema: stringSchema()}),
+			withCookieAuth(),
 			withEnvelopeType[resp.AdminBrowserLoginResponse](),
 			withErrors(401, 403, 503),
 		),
@@ -1218,6 +1251,24 @@ func buildOperations() []operation {
 		op("POST", "/api/v0/auth/logout-all", "Auth", "退出全部设备登录",
 			withAuthOnly(),
 			withEnvelopeResponse(messageWithCountSchema("deleted_session_count")),
+		),
+		op("GET", "/api/v0/auth/sessions", "Auth", "列出当前用户的设备会话",
+			withAuthOnly(),
+			withEnvelopeResponse(objSchema(field("sessions", arraySchema(typeSchema[resp.AuthSessionSummary]())), field("total", int32Schema()))),
+		),
+		op("POST", "/api/v0/auth/sessions/{sid}/logout", "Auth", "退出指定会话",
+			withAuthOnly(), withParams(pathStringParam("sid", "会话 ID")),
+			withEnvelopeResponse(messageSchema()),
+		),
+		op("POST", "/api/v0/admin/users/{id}/sessions/{sid}/logout", "AdminUsers", "管理员注销用户会话",
+			withSecurity(constant.PermissionUserManage),
+			withParams(pathIntParam("id", "用户 ID"), pathStringParam("sid", "会话 ID")),
+			withEnvelopeResponse(messageSchema()),
+		),
+		op("GET", "/api/v0/home/overview", "Home", "首页卡片聚合",
+			withAuthOnly(),
+			withParams(queryParam("sections", false, stringSchema(), "逗号分隔的 notifications、tasks、countdowns、meal 子集，省略时返回全部。分组失败时查看 errors。")),
+			withEnvelopeType[resp.HomeOverview](),
 		),
 		op("GET", "/api/v0/user/profile", "User", "获取当前用户资料",
 			withSecurity(constant.PermissionUserGet),
@@ -1294,7 +1345,7 @@ func buildOperations() []operation {
 			),
 			withEnvelopeResponse(pageSchema(typeSchema[models.TeacherReview]())),
 		),
-		op("GET", "/api/v0/admin/reviews/", "Reviews", "管理员查询评价列表",
+		op("GET", "/api/v0/admin/reviews", "Reviews", "管理员查询评价列表",
 			withSecurity(constant.PermissionReviewManage),
 			withParams(
 				queryParam("page", false, int32Schema(), "页码"),
@@ -1375,6 +1426,7 @@ func buildOperations() []operation {
 		),
 		op("POST", "/api/v0/admin/coursetables", "AdminCourseTables", "管理员创建课表",
 			withSecurity(constant.PermissionCourseTableManage),
+			withIdempotency(),
 			withJSONBodySchema(objSchema(
 				field("class_id", stringSchema()),
 				field("semester", stringSchema()),
@@ -1458,6 +1510,7 @@ func buildOperations() []operation {
 		),
 		op("POST", "/api/v0/admin/failrates", "AdminFailRates", "管理员创建挂科率",
 			withSecurity(constant.PermissionFailRateManage),
+			withIdempotency(),
 			withJSONBodySchema(objSchema(
 				field("course_name", stringSchema()),
 				field("department", stringSchema()),
@@ -1485,7 +1538,7 @@ func buildOperations() []operation {
 	)
 
 	ops = append(ops,
-		op("POST", "/api/v0/admin/heroes/", "Heroes", "创建英雄",
+		op("POST", "/api/v0/admin/heroes", "Heroes", "创建英雄",
 			withSecurity(constant.PermissionHeroManage),
 			withIdempotency(),
 			withJSONBodyType[req.CreateHeroRequest](),
@@ -1507,7 +1560,7 @@ func buildOperations() []operation {
 			withQueryType[req.SearchHeroRequest](),
 			withEnvelopeResponse(pageSchema(typeSchema[models.Hero]())),
 		),
-		op("POST", "/api/v0/admin/config/", "Config", "创建配置项",
+		op("POST", "/api/v0/admin/config", "Config", "创建配置项",
 			withSecurity(constant.PermissionConfigManage),
 			withIdempotency(),
 			withJSONBodyType[req.CreateConfigRequest](),
@@ -1813,6 +1866,7 @@ func buildOperations() []operation {
 		),
 		op("POST", "/api/v0/admin/questions/projects", "AdminQuestions", "管理员创建题库项目",
 			withSecurity(constant.PermissionQuestionProjectManage),
+			withIdempotency(),
 			withJSONBodySchema(objSchema(
 				field("name", stringSchema()),
 				field("description", stringSchema()),
@@ -1875,6 +1929,7 @@ func buildOperations() []operation {
 		),
 		op("POST", "/api/v0/admin/questions", "AdminQuestions", "管理员创建题目",
 			withSecurity(constant.PermissionQuestionManage),
+			withIdempotency(),
 			withJSONBodySchema(objSchema(
 				field("project_id", int64Schema()),
 				field("parent_id", int64Schema()),
@@ -1906,6 +1961,41 @@ func buildOperations() []operation {
 			withSecurity(constant.PermissionQuestionManage),
 			withParams(pathIntParam("id", "题目 ID")),
 			withEnvelopeResponse(stringSchema()),
+		),
+		op("GET", "/api/v0/meals/current", "Meals", "当前餐段抽取状态",
+			withAuthOnly(), withEnvelopeType[resp.MealDrawStatus](),
+		),
+		op("POST", "/api/v0/meals/draw", "Meals", "按校区抽取餐品",
+			withAuthOnly(), withIdempotency(),
+			withJSONBodyType[req.DrawMealRequest](), withEnvelopeType[resp.MealDrawStatus](),
+		),
+		op("GET", "/api/v0/meals/history", "Meals", "分页查询抽取记录",
+			withAuthOnly(), withQueryType[req.MealPageRequest](),
+			withEnvelopeResponse(pageSchema(typeSchema[resp.MealHistoryItem]())),
+		),
+		op("PUT", "/api/v0/meals/history/{id}/rating", "Meals", "评价抽取记录",
+			withAuthOnly(), withParams(pathIntParam("id", "抽取记录 ID")),
+			withJSONBodyType[req.RateMealRequest](), withEnvelopeType[req.RateMealRequest](),
+		),
+		op("GET", "/api/v0/admin/meals", "Meals", "筛选餐品",
+			withSecurity(constant.PermissionMealManage), withQueryType[req.ListMealsRequest](),
+			withEnvelopeResponse(pageSchema(typeSchema[resp.AdminMeal]())),
+		),
+		op("POST", "/api/v0/admin/meals", "Meals", "新建餐品",
+			withSecurity(constant.PermissionMealManage), withIdempotency(),
+			withJSONBodyType[req.CreateMealRequest](), withEnvelopeType[models.Meal](),
+		),
+		op("PUT", "/api/v0/admin/meals/{id}", "Meals", "编辑餐品",
+			withSecurity(constant.PermissionMealManage), withParams(pathIntParam("id", "餐品 ID")),
+			withJSONBodyType[req.UpdateMealRequest](), withEnvelopeType[models.Meal](),
+		),
+		op("PUT", "/api/v0/admin/meals/{id}/status", "Meals", "更新启用或夜宵供应状态",
+			withSecurity(constant.PermissionMealManage), withParams(pathIntParam("id", "餐品 ID")),
+			withJSONBodyType[req.SetMealStatusRequest](), withEnvelopeType[req.SetMealStatusRequest](),
+		),
+		op("GET", "/api/v0/pomodoro/count", "Pomodoro", "获取当前用户的番茄钟次数",
+			withSecurity(constant.PermissionPomodoro),
+			withEnvelopeResponse(objSchema(field("pomodoro_count", int64Schema()))),
 		),
 		op("POST", "/api/v0/pomodoro/increment", "Pomodoro", "增加番茄钟次数",
 			withSecurity(constant.PermissionPomodoro),
@@ -2171,25 +2261,27 @@ func buildOperations() []operation {
 		),
 		op("GET", "/api/v0/admin/features/{key}/whitelist", "Features", "获取功能白名单",
 			withSecurity(constant.PermissionFeatureManage),
-			withParams(
-				pathStringParam("key", "功能标识"),
-				queryParam("page", false, int32Schema(), "页码"),
-				queryParam("page_size", false, int32Schema(), "每页数量"),
-			),
+			withParams(pathStringParam("key", "功能标识")),
 			withEnvelopeResponse(pageSchema(typeSchema[resp.WhitelistUserInfo]())),
 		),
 		op("POST", "/api/v0/admin/features/{key}/whitelist", "Features", "授予功能权限",
+			withDescription("单个用户传 user_id，批量传 user_ids。"),
 			withSecurity(constant.PermissionFeatureManage),
 			withIdempotency(),
 			withParams(pathStringParam("key", "功能标识")),
 			withJSONBodyType[req.GrantFeatureRequest](),
 			withEnvelopeResponse(messageSchema()),
 		),
-		op("POST", "/api/v0/admin/features/{key}/whitelist/batch", "Features", "批量授予功能权限",
-			withSecurity(constant.PermissionFeatureManage),
-			withIdempotency(),
+		op("POST", "/api/v0/admin/features/{key}/roles", "Features", "按角色授权功能",
+			withSecurity(constant.PermissionFeatureManage), withIdempotency(),
 			withParams(pathStringParam("key", "功能标识")),
-			withJSONBodyType[req.GrantFeatureRequest](),
+			withDescription("单个角色传 role_id，批量传 role_ids。"),
+			withJSONBodySchema(objSchema(field("role_id", int64Schema()), field("role_ids", arraySchema(int64Schema())))),
+			withEnvelopeResponse(messageSchema()),
+		),
+		op("DELETE", "/api/v0/admin/features/{key}/roles/{rid}", "Features", "撤销角色的功能授权",
+			withSecurity(constant.PermissionFeatureManage),
+			withParams(pathStringParam("key", "功能标识"), pathIntParam("rid", "角色 ID")),
 			withEnvelopeResponse(messageSchema()),
 		),
 		op("DELETE", "/api/v0/admin/features/{key}/whitelist/{uid}", "Features", "撤销功能权限",

@@ -445,7 +445,11 @@ class E2ETestClient:
             return False
         try:
             resp = self._post_json("/auth/refresh", json={"refresh_token": self.refresh_token})
-            passed = resp.status_code == 200 and bool(self._extract_result(resp).get("token"))
+            result = self._extract_result(resp) if resp.status_code == 200 else {}
+            passed = bool(result.get("token") and result.get("refresh_token"))
+            if passed:
+                self.token = result["token"]
+                self.refresh_token = result["refresh_token"]
             self._record("刷新访问令牌", passed, f"status={resp.status_code}")
             return passed
         except Exception as e:
@@ -502,9 +506,9 @@ class E2ETestClient:
         """测试获取用户会话列表"""
         try:
             resp = self._get("/auth/sessions")
-            passed = resp.status_code == 200
-            data = resp.json().get("data", {}) if passed else {}
+            data = self._extract_result(resp) if resp.status_code == 200 else {}
             total = data.get("total", 0)
+            passed = total > 0 and any(s.get("is_current") for s in data.get("sessions", []))
             self._record("获取用户会话列表", passed, f"status={resp.status_code}, total={total}")
             return passed
         except Exception as e:
@@ -514,21 +518,20 @@ class E2ETestClient:
     def test_logout_session(self) -> bool:
         """测试退出指定会话"""
         try:
-            sessions_resp = self._get("/auth/sessions")
-            if sessions_resp.status_code != 200:
-                self._record("退出指定会话", False, "无法获取会话列表")
+            # 用独立测试会话验证注销，避免影响后续用例的主会话。
+            login = self.test_mock_wechat_login("active")
+            if not login:
+                self._record("退出指定会话", False, "无法创建临时会话")
                 return False
-            data = sessions_resp.json().get("data", {})
-            sessions = data.get("sessions", [])
-            if len(sessions) < 2:
-                self._record("退出指定会话", False, f"会话数不足({len(sessions)}), 跳过")
-                return True
-            target_sid = sessions[1].get("session_id")
+            token = login["token"]
+            sessions_resp = self._get("/auth/sessions", token=token)
+            sessions = self._extract_result(sessions_resp).get("sessions", [])
+            target_sid = next((s.get("sid") for s in sessions if s.get("is_current")), None)
             if not target_sid:
-                self._record("退出指定会话", False, "session_id 为空")
+                self._record("退出指定会话", False, "缺少当前会话 sid")
                 return False
-            resp = self._post_json(f"/auth/sessions/{target_sid}/logout")
-            passed = resp.status_code == 200
+            resp = self._post_json(f"/auth/sessions/{target_sid}/logout", token=token)
+            passed = resp.status_code == 200 and self._get("/user/profile", token=token).status_code == 401
             self._record("退出指定会话", passed, f"status={resp.status_code}")
             return passed
         except Exception as e:
@@ -645,20 +648,11 @@ class E2ETestClient:
             self._record("获取分类列表", False, str(e))
             return False
 
-    def test_get_notification_detail(self) -> bool:
-        """测试获取通知详情（如有数据）"""
+    def test_get_notification_detail(self, notification_id: int) -> bool:
+        """使用普通用户读取本轮发布的通知。"""
         try:
-            list_resp = self._get("/notifications/", params={"page": 1, "size": 10})
-            if list_resp.status_code != 200:
-                self._record("获取通知详情", False, f"列表 status={list_resp.status_code}")
-                return False
-            items = self._extract_page_data(list_resp)
-            if not items:
-                self._record("获取通知详情", True, "列表为空，跳过详情验证")
-                return True
-            notification_id = items[0].get("id")
             resp = self._get(f"/notifications/{notification_id}")
-            passed = resp.status_code == 200
+            passed = resp.status_code == 200 and self._extract_result(resp).get("id") == notification_id
             self._record("获取通知详情", passed, f"status={resp.status_code}, id={notification_id}")
             return passed
         except Exception as e:
@@ -2445,6 +2439,8 @@ class E2ETestClient:
             # 仍然继续测试公开接口
         elif self.token:
             self.test_refresh_token()
+            self.test_get_user_sessions()
+            self.test_logout_session()
             self.test_logout_temp_user()
             self.test_logout_all_temp_user()
 
@@ -2468,7 +2464,6 @@ class E2ETestClient:
             print("-" * 40)
             self.test_get_notifications()
             self.test_get_categories()
-            self.test_get_notification_detail()
 
             # 评价接口
             print("\n📝 评价接口测试")
@@ -2700,6 +2695,7 @@ class E2ETestClient:
                 self.test_admin_submit_notification_for_review(notification_id)
                 self.test_admin_approve_notification(notification_id)
                 self.test_admin_publish_notification(notification_id)
+                self.test_get_notification_detail(notification_id)
                 self.test_admin_pin_notification(notification_id)
                 self.test_admin_unpin_notification(notification_id)
                 self.test_admin_delete_notification(notification_id)
