@@ -2,7 +2,7 @@
 
 ## 运行与检查
 
-- 在仓库根目录使用 Go 1.27.3。沿用环境的 Go 构建缓存。
+- 在仓库根目录使用 Go 1.27.5。沿用环境的 Go 构建缓存。
 - 按[开发指南](docs/development.md)启动 MySQL、Redis 和 `go run ./cmd/apiserver`。本地模板监听 8080，未设置 `SERVER_PORT` 时默认 8085。
 - 开发阶段运行 `make test`。涉及并发或缓存时运行 `go test -race ./...`。使用隔离的测试库执行 [E2E](scripts/e2e_test.py)。
 - `make build-apiserver` 构建 Linux amd64 的 `bin/apiserver`，`make docker-build` 构建镜像。
