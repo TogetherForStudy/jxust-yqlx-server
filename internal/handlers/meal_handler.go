@@ -97,6 +97,21 @@ func (h *MealHandler) Create(c *gin.Context) {
 	helper.SuccessResponse(c, meal)
 }
 
+func (h *MealHandler) Update(c *gin.Context) {
+	var req request.UpdateMealRequest
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 || c.ShouldBindJSON(&req) != nil {
+		helper.HandleErrCode(c, constant.CommonBadRequest)
+		return
+	}
+	meal, err := h.service.Update(c.Request.Context(), uint(id), req)
+	if err != nil {
+		helper.HandleError(c, err)
+		return
+	}
+	helper.SuccessResponse(c, meal)
+}
+
 func (h *MealHandler) SetStatus(c *gin.Context) {
 	var req request.SetMealStatusRequest
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
