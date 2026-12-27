@@ -410,6 +410,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			{
 				adminMeals.GET("", mealHandler.List)
 				adminMeals.POST("", middleware.IdempotencyRecommended(ca), mealHandler.Create)
+				adminMeals.PUT("/:id", mealHandler.Update)
 				adminMeals.PUT("/:id/status", mealHandler.SetStatus)
 			}
 

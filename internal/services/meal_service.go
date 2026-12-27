@@ -190,6 +190,45 @@ func (s *MealService) Create(ctx context.Context, req request.CreateMealRequest)
 	return &meal, nil
 }
 
+func (s *MealService) Update(ctx context.Context, id uint, req request.UpdateMealRequest) (*models.Meal, error) {
+	name := strings.TrimSpace(req.Name)
+	location := strings.TrimSpace(req.Location)
+	if name == "" {
+		return nil, apperr.Validation()
+	}
+
+	db := s.db.WithContext(ctx)
+	var meal models.Meal
+	if err := db.First(&meal, id).Error; err != nil {
+		return nil, err
+	}
+
+	var conflictCount int64
+	if err := db.Model(&models.Meal{}).
+		Where("campus = ? AND name = ? AND location = ? AND id <> ?", req.Campus, name, location, id).
+		Count(&conflictCount).Error; err != nil {
+		return nil, err
+	}
+	if conflictCount > 0 {
+		return nil, apperr.New(constant.CommonConflict)
+	}
+
+	meal.Campus = req.Campus
+	meal.Name = name
+	meal.Location = location
+	meal.SupperAvailable = req.SupperAvailable
+	err := db.Model(&meal).Updates(map[string]any{
+		"campus":           meal.Campus,
+		"name":             meal.Name,
+		"location":         meal.Location,
+		"supper_available": meal.SupperAvailable,
+	}).Error
+	if err != nil {
+		return nil, err
+	}
+	return &meal, nil
+}
+
 func (s *MealService) SetStatus(ctx context.Context, id uint, req request.SetMealStatusRequest) error {
 	// 只更新本次提交的字段，允许单独关闭上架或夜宵供应。
 	updates := make(map[string]any)
