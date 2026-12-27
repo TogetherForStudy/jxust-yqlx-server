@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +28,7 @@ type App struct {
 	materials     *services.MaterialService
 	workerManager *worker.WorkerManager
 	workerCancel  context.CancelFunc
+	statsWG       sync.WaitGroup
 }
 
 // New 按依赖顺序初始化所有组件并返回 App 实例。
@@ -66,8 +68,7 @@ func New() *App {
 	if err := workerManager.StartAll(workerCtx); err != nil {
 		logger.Fatalf("Failed to start workers: %v", err)
 	}
-
-	return &App{
+	app := &App{
 		cfg:           cfg,
 		db:            db,
 		scheduler:     taskScheduler,
@@ -75,6 +76,8 @@ func New() *App {
 		workerManager: workerManager,
 		workerCancel:  workerCancel,
 	}
+	app.statsWG.Go(func() { reportRuntimeStats(workerCtx, db, workerManager) })
+	return app
 }
 
 // Run 启动HTTP服务器并阻塞等待关闭信号，收到信号后执行优雅关闭。
@@ -107,16 +110,15 @@ func (a *App) Run() {
 
 // Shutdown 按依赖逆序优雅关闭所有组件。
 func (a *App) Shutdown() {
-	logger.Info("Flushing remaining logs...")
-	logger.ShutdownLogger(10 * time.Second)
-
 	a.scheduler.Stop()
 
 	logger.Info("Stopping workers...")
 	a.workerCancel()
+	a.statsWG.Wait()
 	if err := a.workerManager.StopAll(10 * time.Second); err != nil {
 		logger.Warnf("Worker shutdown error: %v", err)
 	}
 
 	logger.Info("Server shutdown complete")
+	logger.ShutdownLogger(10 * time.Second)
 }

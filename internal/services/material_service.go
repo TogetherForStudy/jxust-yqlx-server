@@ -28,7 +28,12 @@ type MaterialService struct {
 }
 
 func NewMaterialService(db *gorm.DB) *MaterialService {
-	return &MaterialService{db: db}
+	return &MaterialService{
+		db:       db,
+		hotWords: readSnapshot[response.HotWordsResponse]{staleFor: constant.MaterialRefreshGrace},
+		totalTop: readSnapshot[response.MaterialListResponse]{staleFor: constant.MaterialRefreshGrace},
+		weekTop:  readSnapshot[response.MaterialListResponse]{staleFor: constant.MaterialRefreshGrace},
+	}
 }
 
 // ==================== 资料管理 ====================
@@ -183,7 +188,7 @@ func (s *MaterialService) SearchMaterials(ctx context.Context, req *request.Mate
 	var rows []materialSearchRow
 	var err error
 	if req.Page == 1 && req.PageSize > 0 && req.PageSize <= constant.MaterialCacheRowLimit {
-		rows, err = cachedMaterialList(ctx, s.searchSnapshot(pattern), req.PageSize, load)
+		rows, err = cachedMaterialList(ctx, s.searchSnapshot(pattern), req.PageSize, constant.MaterialListTTL, load)
 	} else {
 		rows, err = load(ctx, req.PageSize)
 	}
@@ -211,12 +216,14 @@ func (s *MaterialService) SearchMaterials(ctx context.Context, req *request.Mate
 // GetTopMaterials 获取TOP热门资料
 func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopMaterialsRequest) ([]response.MaterialListResponse, error) {
 	ranking := &s.totalTop
+	ttl := constant.MaterialTotalTopTTL
 	column := "material_desc_stats.total_hotness"
 	if req.Type == 7 {
 		ranking = &s.weekTop
+		ttl = constant.MaterialWeekTopTTL
 		column = "material_desc_stats.period_hotness"
 	}
-	return cachedMaterialList(ctx, ranking, req.Limit, func(ctx context.Context, limit int) ([]response.MaterialListResponse, error) {
+	return cachedMaterialList(ctx, ranking, req.Limit, ttl, func(ctx context.Context, limit int) ([]response.MaterialListResponse, error) {
 		var rows []response.MaterialListResponse
 		if err := s.materialPublicQuery(ctx, nil).
 			Where(column+" >= ?", 1).
@@ -229,11 +236,11 @@ func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopM
 }
 
 // 每种列表只缓存前 50 条。不同 limit 复用同一份快照，MCP 的大请求仍按原数目查询。
-func cachedMaterialList[T any](ctx context.Context, ranking *readSnapshot[T], limit int, load func(context.Context, int) ([]T, error)) ([]T, error) {
+func cachedMaterialList[T any](ctx context.Context, ranking *readSnapshot[T], limit int, ttl time.Duration, load func(context.Context, int) ([]T, error)) ([]T, error) {
 	if limit <= 0 || limit > constant.MaterialCacheRowLimit {
 		return load(ctx, limit)
 	}
-	rows, err := ranking.get(ctx, constant.MaterialListTTL, func(ctx context.Context) ([]T, error) {
+	rows, err := ranking.get(ctx, ttl, func(ctx context.Context) ([]T, error) {
 		return load(ctx, constant.MaterialCacheRowLimit)
 	})
 	return slices.Clone(rows[:min(limit, len(rows))]), err
@@ -527,7 +534,7 @@ func (s *MaterialService) RateMaterial(ctx context.Context, userID uint, md5 str
 
 // GetHotWords 获取搜索热词
 func (s *MaterialService) GetHotWords(ctx context.Context, limit int) ([]response.HotWordsResponse, error) {
-	return cachedMaterialList(ctx, &s.hotWords, limit, s.loadHotWords)
+	return cachedMaterialList(ctx, &s.hotWords, limit, constant.MaterialHotWordsTTL, s.loadHotWords)
 }
 
 func (s *MaterialService) loadHotWords(ctx context.Context, limit int) ([]response.HotWordsResponse, error) {
