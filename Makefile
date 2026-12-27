@@ -14,6 +14,8 @@ else
 PLATFORM_VERSION := unknown
 endif
 
+.PHONY: help docker-build build-apiserver openapi test test-coverage clean
+
 help:
 	@echo "Available targets:"
 	@echo "  docker-build       Build Docker images"

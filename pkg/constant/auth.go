@@ -5,6 +5,9 @@ import "time"
 const (
 	AuthTokenTypeAccess  = "access"
 	AuthTokenTypeRefresh = "refresh"
+	AuthAccessPrefix     = "a_"
+	AuthRefreshPrefix    = "r_"
+	AuthTokenRandomBytes = 32
 
 	AuthBlockTypeKick      = "kick"
 	AuthBlockTypeTempBan   = "temp_ban"
@@ -22,15 +25,19 @@ const (
 
 	AuthContextSessionID = "auth_session_id"
 	AuthContextTokenJTI  = "auth_token_jti"
-	AuthContextTokenIAT  = "auth_token_iat"
+
+	AdminBrowserAuthPath = "/api/v0/admin/auth/browser"
+	AdminRefreshCookie   = "jxust_admin_refresh"
 )
 
 const (
-	AuthSessionKeyFormat        = "auth:session:%s"
-	AuthUserSessionsKeyFormat   = "auth:user_sessions:%d"
+	AuthAccessKeyFormat       = "auth:access:%s"
+	AuthSessionKeyFormat      = "auth:session:%s"
+	AuthUserSessionsKeyFormat = "auth:user_sessions:%d"
+	AuthBlockedKeyFormat      = "auth:blocked:%d"
+	// 仅在旧 JWT 过渡期读取，由原有 TTL 自动清理。
 	AuthRevokedSessionKeyFormat = "auth:revoked_session:%s"
 	AuthRevokedBeforeKeyFormat  = "auth:revoked_before:%d"
-	AuthBlockedKeyFormat        = "auth:blocked:%d"
 )
 
 const (

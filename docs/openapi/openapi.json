@@ -1095,6 +1095,22 @@
         ],
         "type": "object"
       },
+      "request_IngestTelemetryRequest": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/request_TelemetryEventInput"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
       "request_MaterialDescUpdateRequest": {
         "properties": {
           "description": {
@@ -1282,6 +1298,18 @@
         "required": [
           "question_id"
         ],
+        "type": "object"
+      },
+      "request_TelemetryEventInput": {
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "request_UpdateCategoryRequest": {
@@ -1625,6 +1653,21 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_AdminBrowserLoginResponse": {
+        "properties": {
+          "access_token_expires_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "type": "string"
+          },
+          "user_info": {
+            "$ref": "#/components/schemas/response_UserProfileResponse"
           }
         },
         "type": "object"
@@ -2164,6 +2207,19 @@
           },
           "url": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_IngestTelemetryResponse": {
+        "properties": {
+          "accepted": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "dropped": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -3260,6 +3316,404 @@
         },
         "type": "object"
       },
+      "response_TelemetryClientErrorModals": {
+        "properties": {
+          "by_error_type": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "top_biz_codes": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "top_routes": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryDailyPoint": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryDailyWordFunnel": {
+        "properties": {
+          "impression": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "next_word": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open_detail": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "review_prompt_open": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryHomeCardPrefs": {
+        "properties": {
+          "hidden_cards": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "reset_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "save_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "top_cards": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryImageErrors": {
+        "properties": {
+          "by_page": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "by_stage": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryMCPToolStat": {
+        "properties": {
+          "avg_latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryNamedCount": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryPomodoroFunnel": {
+        "properties": {
+          "break_start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completion_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "focus_complete": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "focus_reset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "focus_start": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryReviewProjectStat": {
+        "properties": {
+          "accuracy_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completion_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "correct": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "sessions": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryReviewQuality": {
+        "properties": {
+          "accuracy_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "avg_duration_sec": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completion_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "practice_sessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryReviewSettingStat"
+            },
+            "type": "array"
+          },
+          "study_sessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "top_projects": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryReviewProjectStat"
+            },
+            "type": "array"
+          },
+          "total_answered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_correct": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryReviewSettingStat": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "on_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "on_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetrySearchModuleQuality": {
+        "properties": {
+          "click_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "clicks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fallbacks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "module": {
+            "type": "string"
+          },
+          "queries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "zero_result_rate": {
+            "format": "double",
+            "type": "number"
+          },
+          "zero_results": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_TelemetryStatsResponse": {
+        "properties": {
+          "client_error_modals": {
+            "$ref": "#/components/schemas/response_TelemetryClientErrorModals"
+          },
+          "daily_trend": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryDailyPoint"
+            },
+            "type": "array"
+          },
+          "daily_word_funnel": {
+            "$ref": "#/components/schemas/response_TelemetryDailyWordFunnel"
+          },
+          "days": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "discover_links": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "gpa_tool_actions": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "home_card_prefs": {
+            "$ref": "#/components/schemas/response_TelemetryHomeCardPrefs"
+          },
+          "image_errors": {
+            "$ref": "#/components/schemas/response_TelemetryImageErrors"
+          },
+          "mcp_tools": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryMCPToolStat"
+            },
+            "type": "array"
+          },
+          "pomodoro_funnel": {
+            "$ref": "#/components/schemas/response_TelemetryPomodoroFunnel"
+          },
+          "review_quality": {
+            "$ref": "#/components/schemas/response_TelemetryReviewQuality"
+          },
+          "schedule_actions": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "search_quality": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetrySearchModuleQuality"
+            },
+            "type": "array"
+          },
+          "theme_distribution": {
+            "items": {
+              "$ref": "#/components/schemas/response_TelemetryNamedCount"
+            },
+            "type": "array"
+          },
+          "total_events": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "response_UploadFileResponse": {
         "properties": {
           "resource_id": {
@@ -3510,7 +3964,6 @@
     },
     "securitySchemes": {
       "BearerAuth": {
-        "bearerFormat": "JWT",
         "description": "使用 `Authorization: Bearer \u003caccess_token\u003e` 传递访问令牌",
         "scheme": "bearer",
         "type": "http"
@@ -3597,6 +4050,399 @@
           "MCP"
         ],
         "x-router-method": "ANY"
+      }
+    },
+    "/api/v0/admin/auth/browser/login": {
+      "post": {
+        "description": "通过 HttpOnly Cookie 写入续签凭据。",
+        "operationId": "post_api_v0_admin_auth_browser_login",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "配置的管理端来源",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "XMLHttpRequest",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_AdminLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_AdminBrowserLoginResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "summary": "管理网页登录",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v0/admin/auth/browser/logout": {
+      "post": {
+        "operationId": "post_api_v0_admin_auth_browser_logout",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "配置的管理端来源",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "XMLHttpRequest",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "管理网页退出并清除 Cookie",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v0/admin/auth/browser/refresh": {
+      "post": {
+        "description": "使用并轮换 HttpOnly Cookie。",
+        "operationId": "post_api_v0_admin_auth_browser_refresh",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "配置的管理端来源",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "XMLHttpRequest",
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "jxust_admin_refresh",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_AdminBrowserLoginResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "summary": "管理网页续签",
+        "tags": [
+          "Auth"
+        ]
       }
     },
     "/api/v0/admin/auth/login": {
@@ -15088,6 +15934,127 @@
         "x-permission": "statistic.manage"
       }
     },
+    "/api/v0/admin/stats/telemetry": {
+      "get": {
+        "description": "按北京时间自然日统计，含当天。刷题项目按会话数降序取前 10 名。",
+        "operationId": "get_api_v0_admin_stats_telemetry",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "统计天数，省略或非正数取 7，大于 30 取 30",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 30,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_TelemetryStatsResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "获取匿名遥测聚合统计",
+        "tags": [
+          "AdminStats"
+        ],
+        "x-permission": "statistic.manage"
+      }
+    },
     "/api/v0/admin/store": {
       "post": {
         "operationId": "post_api_v0_admin_store",
@@ -23716,6 +24683,7 @@
             "required": true,
             "schema": {
               "format": "int64",
+              "maximum": 4294967295,
               "minimum": 0,
               "type": "integer"
             }
@@ -26793,6 +27761,89 @@
         "x-permission": "studytask"
       }
     },
+    "/api/v0/telemetry/events": {
+      "post": {
+        "description": "每批 1～25 条，请求体最多 16 KiB。按事件类型逐条校验，无效事件计入 dropped。限流或限流服务不可用时跳过整批，accepted 和 dropped 均返回 0。",
+        "operationId": "post_api_v0_telemetry_events",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_IngestTelemetryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_IngestTelemetryResponse"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "summary": "批量上报匿名遥测事件",
+        "tags": [
+          "Telemetry"
+        ]
+      }
+    },
     "/api/v0/user/features": {
       "get": {
         "operationId": "get_api_v0_user_features",
@@ -27437,6 +28488,14 @@
     {
       "description": "统计",
       "name": "Stats"
+    },
+    {
+      "description": "匿名遥测",
+      "name": "Telemetry"
+    },
+    {
+      "description": "管理后台统计",
+      "name": "AdminStats"
     },
     {
       "description": "词典",

@@ -2,10 +2,8 @@ package services
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -23,7 +21,6 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
 
 	json "github.com/bytedance/sonic"
-	rediscache "github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
@@ -35,11 +32,6 @@ type AuthService struct {
 	rbac      *RBACService
 	cache     cache.Cache
 	mcpTokens *MCPTokenService
-}
-
-type authSessionRecord struct {
-	SID     string
-	Session utils.AuthSession
 }
 
 func NewAuthService(db *gorm.DB, cfg *config.Config, rbac *RBACService, ca cache.Cache) *AuthService {
@@ -166,16 +158,16 @@ func (s *AuthService) completeLoginWithAction(ctx context.Context, user *models.
 		})
 		return nil, err
 	}
-	if err := s.ensureUserLoginAllowed(ctx, *user); err != nil {
-		logger.WarnCtx(ctx, map[string]any{
-			"action":  action,
-			"message": "login rejected by user state",
-			"user_id": user.ID,
-			"error":   err.Error(),
-		})
-		return nil, err
+	device := utils.ParseDeviceInfo(userAgent)
+	record := authSessionRecord{
+		SID: utils.NewSessionID(),
+		Session: utils.AuthSession{
+			UserID:     user.ID,
+			DeviceType: device.DeviceType,
+			ClientType: device.ClientType,
+		},
 	}
-	return s.issueTokenPair(ctx, user, userAgent, action)
+	return s.issueTokenPair(ctx, user, record, action)
 }
 
 func (s *AuthService) ensureDefaultRole(ctx context.Context, userID uint) error {
@@ -186,21 +178,6 @@ func (s *AuthService) ensureDefaultRole(ctx context.Context, userID uint) error 
 		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("同步用户角色失败: %w", err))
 	}
 	return nil
-}
-
-func (s *AuthService) ensureUserLoginAllowed(ctx context.Context, user models.User) error {
-	if user.Status == models.UserStatusDisabled {
-		return apperr.New(constant.AuthAccountDisabled)
-	}
-
-	blockInfo, err := s.getBlockInfo(ctx, user.ID)
-	if err != nil {
-		return apperr.Wrap(constant.CommonInternal, err)
-	}
-	if blockInfo == nil {
-		return nil
-	}
-	return blockedError(blockInfo)
 }
 
 func blockedError(blockInfo *utils.AuthBlockInfo) error {
@@ -214,7 +191,10 @@ func blockedError(blockInfo *utils.AuthBlockInfo) error {
 	}
 }
 
-func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, userAgent, action string) (*response.WechatLoginResponse, error) {
+func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, record authSessionRecord, action string) (*response.WechatLoginResponse, error) {
+	if user.Status == models.UserStatusDisabled {
+		return nil, apperr.New(constant.AuthAccountDisabled)
+	}
 	if err := s.requireAuthCache(); err != nil {
 		logger.ErrorCtx(ctx, map[string]any{
 			"action":  action,
@@ -225,7 +205,11 @@ func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, use
 		return nil, err
 	}
 
-	role := s.mapRoleTagToLegacyRole(ctx, user.ID)
+	roleTags, err := s.userRoleTags(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	role := legacyRole(roleTags)
 	if user.Role != role {
 		if err := s.db.WithContext(ctx).Model(user).Update("role", role).Error; err != nil {
 			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新用户角色失败: %w", err))
@@ -233,244 +217,52 @@ func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, use
 		user.Role = role
 	}
 
-	sid := utils.NewSessionID()
-	accessToken, accessClaims, err := utils.GenerateAccessToken(user.ID, s.cfg.JWTSecret, role, s.accessTokenTTL(), sid)
+	accessToken, err := newSessionToken(constant.AuthAccessPrefix, strconv.FormatUint(uint64(user.ID), 10))
 	if err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("生成 AccessToken 失败: %w", err))
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("生成访问凭据失败: %w", err))
 	}
-	refreshToken, refreshClaims, err := utils.GenerateRefreshToken(user.ID, s.refreshTokenSecret(), s.refreshTokenTTL(), sid)
+	refreshToken, err := newSessionToken(constant.AuthRefreshPrefix, record.SID)
 	if err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("生成 RefreshToken 失败: %w", err))
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("生成续签凭据失败: %w", err))
 	}
 
-	deviceInfo := utils.ParseDeviceInfo(userAgent)
-	session := utils.AuthSession{
-		UserID:        user.ID,
-		RefreshJTI:    refreshClaims.JTI,
-		DeviceType:    deviceInfo.DeviceType,
-		ClientType:    deviceInfo.ClientType,
-		IssuedAt:      accessClaims.IssuedAt.Unix(),
-		LastRefreshAt: accessClaims.IssuedAt.Unix(),
-		ExpiresAt:     refreshClaims.ExpiresAt.Unix(),
+	now := time.Now()
+	session := &record.Session
+	sessionExpiry := now.Add(s.refreshTokenTTL()).Unix()
+	accessExpiry := min(now.Add(s.accessTokenTTL()).Unix(), sessionExpiry)
+	previous := session.RefreshHash
+	if session.LegacyRefreshJTI != "" {
+		previous = session.LegacyRefreshJTI
+		session.LegacyRefreshJTI = ""
+		// 只给已签发且仍在途的 JWT 留出原会话内的过渡窗口，后续续签不再延长。
+		session.LegacyAccessUntil = min(session.ExpiresAt, accessExpiry)
 	}
-	if err := s.storeSession(ctx, sid, session); err != nil {
-		return nil, err
+	if previous == "" {
+		session.IssuedAt = now.Unix()
 	}
-
-	userProfile, err := s.buildUserProfile(ctx, *user)
-	if err != nil {
+	session.LastRefreshAt = now.Unix()
+	session.ExpiresAt = sessionExpiry
+	session.RefreshHash = tokenDigest(refreshToken)
+	if err := s.storeSession(ctx, record, previous, accessToken, accessExpiry); err != nil {
 		return nil, err
 	}
 
 	logger.InfoCtx(ctx, map[string]any{
 		"action":      action,
-		"message":     "issued auth token pair",
+		"message":     "issued session credentials",
 		"user_id":     user.ID,
-		"sid":         sid,
-		"jti":         accessClaims.JTI,
-		"refresh_jti": refreshClaims.JTI,
-		"device_type": deviceInfo.DeviceType,
-		"client_type": deviceInfo.ClientType,
+		"sid":         record.SID,
+		"device_type": session.DeviceType,
+		"client_type": session.ClientType,
 	})
 
 	return &response.WechatLoginResponse{
-		Token:                accessToken,
-		RefreshToken:         refreshToken,
-		AccessTokenExpiresAt: accessClaims.ExpiresAt.Unix(),
-		UserInfo:             userProfile,
+		Token:                 accessToken,
+		RefreshToken:          refreshToken,
+		RefreshTokenExpiresAt: sessionExpiry,
+		AccessTokenExpiresAt:  accessExpiry,
+		UserInfo:              response.NewUserProfile(*user, roleTags),
 	}, nil
-}
-
-func (s *AuthService) storeSession(ctx context.Context, sid string, session utils.AuthSession) error {
-	sessionPayload, err := json.Marshal(session)
-	if err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("序列化会话失败: %w", err))
-	}
-
-	ttl := s.refreshTokenTTL()
-	if err := s.cache.Set(ctx, fmt.Sprintf(constant.AuthSessionKeyFormat, sid), string(sessionPayload), &ttl); err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("保存会话失败: %w", err))
-	}
-	if err := s.cache.ZAdd(ctx, s.userSessionsIndexKey(session.UserID), float64(session.ExpiresAt), sid); err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("保存用户会话索引失败: %w", err))
-	}
-	if err := s.cache.Expire(ctx, s.userSessionsIndexKey(session.UserID), s.refreshTokenTTL()); err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新用户会话索引过期时间失败: %w", err))
-	}
-	if err := s.cleanupUserSessionIndex(ctx, session.UserID); err != nil {
-		logger.WarnCtx(ctx, map[string]any{
-			"action":  "auth_session_index_cleanup_failed",
-			"message": "failed to prune stale session references after storing session",
-			"user_id": session.UserID,
-			"sid":     sid,
-			"error":   err.Error(),
-		})
-	}
-	return nil
-}
-
-func (s *AuthService) getSession(ctx context.Context, sid string) (*utils.AuthSession, error) {
-	payload, err := s.cache.Get(ctx, fmt.Sprintf(constant.AuthSessionKeyFormat, sid))
-	if err != nil {
-		if isCacheMiss(err) {
-			return nil, nil
-		}
-		return nil, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	var session utils.AuthSession
-	if err := json.Unmarshal([]byte(payload), &session); err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("解析会话失败: %w", err))
-	}
-	return &session, nil
-}
-
-func (s *AuthService) loadUserSessions(ctx context.Context, userID uint) ([]authSessionRecord, error) {
-	if s.cache == nil {
-		return nil, nil
-	}
-
-	userSessionsKey := s.userSessionsIndexKey(userID)
-	now := time.Now().UTC().Unix()
-	if _, err := s.cache.ZRemRangeByScore(ctx, userSessionsKey, math.Inf(-1), float64(now)); err != nil && !isCacheMiss(err) {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("清理过期用户会话索引失败: %w", err))
-	}
-
-	sids, err := s.cache.ZRangeByScore(ctx, userSessionsKey, float64(now+1), math.Inf(1))
-	if err != nil && !isCacheMiss(err) {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("读取用户会话列表失败: %w", err))
-	}
-
-	records := make([]authSessionRecord, 0, len(sids))
-	staleSIDs := make([]interface{}, 0)
-	for _, sid := range sids {
-		session, err := s.getSession(ctx, sid)
-		if err != nil {
-			return nil, err
-		}
-		if session == nil {
-			staleSIDs = append(staleSIDs, sid)
-			continue
-		}
-		records = append(records, authSessionRecord{
-			SID:     sid,
-			Session: *session,
-		})
-	}
-
-	if len(staleSIDs) > 0 {
-		if _, err := s.cache.ZRem(ctx, userSessionsKey, staleSIDs...); err != nil && !isCacheMiss(err) {
-			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("清理失效用户会话索引失败: %w", err))
-		}
-	}
-	return records, nil
-}
-
-func (s *AuthService) cleanupUserSessionIndex(ctx context.Context, userID uint) error {
-	_, err := s.loadUserSessions(ctx, userID)
-	return err
-}
-
-func (s *AuthService) userSessionsIndexKey(userID uint) string {
-	return fmt.Sprintf(constant.AuthUserSessionsKeyFormat, userID)
-}
-
-func (s *AuthService) getBlockInfo(ctx context.Context, userID uint) (*utils.AuthBlockInfo, error) {
-	if s.cache == nil {
-		return nil, nil
-	}
-
-	payload, err := s.cache.Get(ctx, fmt.Sprintf(constant.AuthBlockedKeyFormat, userID))
-	if err != nil {
-		if isCacheMiss(err) {
-			return nil, nil
-		}
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("读取封禁状态失败: %w", err))
-	}
-
-	var blockInfo utils.AuthBlockInfo
-	if err := json.Unmarshal([]byte(payload), &blockInfo); err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("解析封禁状态失败: %w", err))
-	}
-	return &blockInfo, nil
-}
-
-func (s *AuthService) setBlockInfo(ctx context.Context, userID uint, blockInfo utils.AuthBlockInfo, ttl time.Duration) error {
-	payload, err := json.Marshal(blockInfo)
-	if err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("序列化封禁状态失败: %w", err))
-	}
-	if err := s.cache.Set(ctx, fmt.Sprintf(constant.AuthBlockedKeyFormat, userID), string(payload), &ttl); err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("写入封禁状态失败: %w", err))
-	}
-	return nil
-}
-
-func (s *AuthService) clearBlockInfo(ctx context.Context, userID uint) error {
-	if s.cache == nil {
-		return nil
-	}
-	if err := s.cache.Delete(ctx, fmt.Sprintf(constant.AuthBlockedKeyFormat, userID)); err != nil {
-		if isCacheMiss(err) {
-			return nil
-		}
-		return apperr.Wrap(constant.CommonInternal, err)
-	}
-	return nil
-}
-
-func (s *AuthService) revokeCurrentSession(ctx context.Context, sid string) error {
-	ttl := s.accessTokenTTL()
-	if err := s.cache.Set(ctx, fmt.Sprintf(constant.AuthRevokedSessionKeyFormat, sid), "1", &ttl); err != nil {
-		return apperr.Wrap(constant.CommonInternal, err)
-	}
-	return nil
-}
-
-func (s *AuthService) revokeAllAccessTokens(ctx context.Context, userID uint, at time.Time) error {
-	ttl := s.accessTokenTTL()
-	if err := s.cache.Set(ctx, fmt.Sprintf(constant.AuthRevokedBeforeKeyFormat, userID), strconv.FormatInt(at.Unix(), 10), &ttl); err != nil {
-		return apperr.Wrap(constant.CommonInternal, err)
-	}
-	return nil
-}
-
-func (s *AuthService) deleteSession(ctx context.Context, userID uint, sid string) error {
-	if err := s.cache.Delete(ctx, fmt.Sprintf(constant.AuthSessionKeyFormat, sid)); err != nil && !isCacheMiss(err) {
-		return apperr.Wrap(constant.CommonInternal, err)
-	}
-	if _, err := s.cache.ZRem(ctx, s.userSessionsIndexKey(userID), sid); err != nil && !isCacheMiss(err) {
-		return apperr.Wrap(constant.CommonInternal, err)
-	}
-	return nil
-}
-
-func (s *AuthService) revokeAllSessions(ctx context.Context, userID uint) (int, error) {
-	if err := s.requireAuthCache(); err != nil {
-		return 0, err
-	}
-
-	records, err := s.loadUserSessions(ctx, userID)
-	if err != nil {
-		return 0, err
-	}
-
-	deleted := 0
-	for _, record := range records {
-		if err := s.cache.Delete(ctx, fmt.Sprintf(constant.AuthSessionKeyFormat, record.SID)); err != nil && !isCacheMiss(err) {
-			return deleted, apperr.Wrap(constant.CommonInternal, fmt.Errorf("删除用户会话失败: %w", err))
-		}
-		deleted++
-	}
-	if err := s.cache.Delete(ctx, s.userSessionsIndexKey(userID)); err != nil && !isCacheMiss(err) {
-		return deleted, apperr.Wrap(constant.CommonInternal, fmt.Errorf("删除用户会话索引失败: %w", err))
-	}
-
-	now := time.Now().UTC()
-	if err := s.revokeAllAccessTokens(ctx, userID, now); err != nil {
-		return deleted, apperr.Wrap(constant.CommonInternal, fmt.Errorf("写入 access token 撤销标记失败: %w", err))
-	}
-	return deleted, nil
 }
 
 func (s *AuthService) accessTokenTTL() time.Duration {
@@ -487,22 +279,11 @@ func (s *AuthService) refreshTokenTTL() time.Duration {
 	return constant.DefaultRefreshTokenTTL
 }
 
-func (s *AuthService) refreshTokenSecret() string {
-	if s.cfg.RefreshTokenSecret != "" {
-		return s.cfg.RefreshTokenSecret
-	}
-	return s.cfg.JWTSecret
-}
-
 func (s *AuthService) requireAuthCache() error {
 	if s.cache == nil {
 		return apperr.New(constant.AuthCacheUnavailable)
 	}
 	return nil
-}
-
-func isCacheMiss(err error) bool {
-	return errors.Is(err, rediscache.Nil)
 }
 
 // RefreshToken 刷新 AccessToken 和 RefreshToken。
@@ -511,52 +292,22 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenString, user
 		return nil, err
 	}
 
-	claims, err := utils.ParseToken(refreshTokenString, s.refreshTokenSecret())
-	if err != nil {
-		logger.WarnCtx(ctx, map[string]any{
-			"action":  "auth_refresh_failed",
-			"message": "invalid refresh token",
-			"error":   err.Error(),
-		})
-		return nil, apperr.New(constant.AuthRefreshTokenInvalid)
-	}
-	if claims.TokenType != constant.AuthTokenTypeRefresh {
-		return nil, apperr.New(constant.AuthRefreshTokenTypeInvalid)
-	}
-
-	session, err := s.getSession(ctx, claims.SID)
+	record, err := s.refreshSession(ctx, refreshTokenString)
 	if err != nil {
 		return nil, err
 	}
-	if session == nil || session.UserID != claims.UserID {
-		return nil, apperr.New(constant.AuthRefreshTokenSessionNotFound)
-	}
-	if session.RefreshJTI != claims.JTI {
-		logger.WarnCtx(ctx, map[string]any{
-			"action":  "auth_refresh_failed",
-			"message": "refresh token jti mismatch",
-			"user_id": claims.UserID,
-			"sid":     claims.SID,
-			"jti":     claims.JTI,
-		})
-		return nil, apperr.New(constant.AuthRefreshTokenExpired)
-	}
-
-	user, err := s.GetUserByID(ctx, claims.UserID)
+	session := record.Session
+	user, err := s.GetUserByID(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.ensureUserLoginAllowed(ctx, *user); err != nil {
-		return nil, err
-	}
-
 	currentDevice := utils.ParseDeviceInfo(userAgent)
 	if session.DeviceType != currentDevice.DeviceType || session.ClientType != currentDevice.ClientType {
 		logger.WarnCtx(ctx, map[string]any{
 			"action":              "auth_device_mismatch",
 			"message":             "device summary changed during refresh",
-			"user_id":             claims.UserID,
-			"sid":                 claims.SID,
+			"user_id":             session.UserID,
+			"sid":                 record.SID,
 			"stored_device_type":  session.DeviceType,
 			"stored_client_type":  session.ClientType,
 			"current_device_type": currentDevice.DeviceType,
@@ -564,52 +315,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenString, user
 		})
 	}
 
-	role := s.mapRoleTagToLegacyRole(ctx, user.ID)
-	if user.Role != role {
-		if err := s.db.WithContext(ctx).Model(user).Update("role", role).Error; err != nil {
-			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新用户角色失败: %w", err))
-		}
-		user.Role = role
-	}
-
-	accessToken, accessClaims, err := utils.GenerateAccessToken(user.ID, s.cfg.JWTSecret, role, s.accessTokenTTL(), claims.SID)
-	if err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("生成 AccessToken 失败: %w", err))
-	}
-	newRefreshToken, refreshClaims, err := utils.GenerateRefreshToken(user.ID, s.refreshTokenSecret(), s.refreshTokenTTL(), claims.SID)
-	if err != nil {
-		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("生成 RefreshToken 失败: %w", err))
-	}
-
-	session.RefreshJTI = refreshClaims.JTI
-	session.LastRefreshAt = time.Now().UTC().Unix()
-	session.ExpiresAt = refreshClaims.ExpiresAt.Unix()
-	if err := s.storeSession(ctx, claims.SID, *session); err != nil {
-		return nil, err
-	}
-
-	userProfile, err := s.buildUserProfile(ctx, *user)
-	if err != nil {
-		return nil, err
-	}
-
-	logger.InfoCtx(ctx, map[string]any{
-		"action":      "auth_refresh_success",
-		"message":     "rotated refresh token",
-		"user_id":     user.ID,
-		"sid":         claims.SID,
-		"jti":         accessClaims.JTI,
-		"refresh_jti": refreshClaims.JTI,
-		"device_type": session.DeviceType,
-		"client_type": session.ClientType,
-	})
-
-	return &response.WechatLoginResponse{
-		Token:                accessToken,
-		RefreshToken:         newRefreshToken,
-		AccessTokenExpiresAt: accessClaims.ExpiresAt.Unix(),
-		UserInfo:             userProfile,
-	}, nil
+	return s.issueTokenPair(ctx, user, record, "auth_refresh_success")
 }
 
 // getWechatSession 获取微信session信息
@@ -654,32 +360,11 @@ func (s *AuthService) GetUserByID(ctx context.Context, userID uint) (*models.Use
 	return &user, nil
 }
 
-func (s *AuthService) buildUserProfile(ctx context.Context, user models.User) (response.UserProfileResponse, error) {
-	var roleTags []string
-	if s.rbac != nil {
-		if snap, err := s.rbac.GetUserPermissionSnapshot(ctx, user.ID); err == nil {
-			roleTags = snap.RoleTags
-		}
+func (s *AuthService) userRoleTags(ctx context.Context, userID uint) ([]string, error) {
+	if s.rbac == nil {
+		return nil, nil
 	}
-
-	return response.UserProfileResponse{
-		ID:            user.ID,
-		Nickname:      user.Nickname,
-		Avatar:        user.Avatar,
-		Phone:         user.Phone,
-		StudentID:     user.StudentID,
-		RealName:      user.RealName,
-		College:       user.College,
-		Major:         user.Major,
-		ClassID:       user.ClassID,
-		Role:          user.Role,
-		RoleTags:      roleTags,
-		Status:        user.Status,
-		Points:        user.Points,
-		PomodoroCount: user.PomodoroCount,
-		CreatedAt:     user.CreatedAt,
-		UpdatedAt:     user.UpdatedAt,
-	}, nil
+	return s.rbac.GetUserRoleTags(ctx, userID)
 }
 
 // UpdateUserProfile 更新用户资料
@@ -891,11 +576,9 @@ func (s *AuthService) Logout(ctx context.Context, userID uint, sid string) error
 		return apperr.New(constant.AuthMissingSessionInfo)
 	}
 
-	if err := s.deleteSession(ctx, userID, sid); err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("删除会话失败: %w", err))
-	}
-	if err := s.revokeCurrentSession(ctx, sid); err != nil {
-		return apperr.Wrap(constant.CommonInternal, fmt.Errorf("写入会话撤销标记失败: %w", err))
+	keys := []string{userSessionsKey(userID), fmt.Sprintf(constant.AuthSessionKeyFormat, sid)}
+	if err := s.cache.RunScript(ctx, removeAuthSession, keys, sid).Err(); err != nil {
+		return apperr.Wrap(constant.AuthStateReadFailed, err)
 	}
 
 	logger.InfoCtx(ctx, map[string]any{
@@ -908,7 +591,7 @@ func (s *AuthService) Logout(ctx context.Context, userID uint, sid string) error
 }
 
 func (s *AuthService) LogoutAll(ctx context.Context, userID uint) (int, error) {
-	deleted, err := s.revokeAllSessions(ctx, userID)
+	deleted, err := s.revokeAllSessions(ctx, userID, nil, 0)
 	if err != nil {
 		return deleted, err
 	}
@@ -927,7 +610,7 @@ func (s *AuthService) KickUser(ctx context.Context, operatorUserID, targetUserID
 		return 0, err
 	}
 
-	deleted, err := s.revokeAllSessions(ctx, targetUserID)
+	deleted, err := s.revokeAllSessions(ctx, targetUserID, nil, 0)
 	if err != nil {
 		return deleted, err
 	}
@@ -951,24 +634,11 @@ func (s *AuthService) BanUser(ctx context.Context, operatorUserID, targetUserID 
 		return 0, err
 	}
 
-	deleted, err := s.revokeAllSessions(ctx, targetUserID)
-	if err != nil {
-		return deleted, err
-	}
-	if err := s.revokeMCPTokens(ctx, targetUserID); err != nil {
-		return deleted, err
-	}
-
 	blockType := constant.AuthBlockTypePermanent
 	blockTTL := s.accessTokenTTL()
 	if durationSeconds > 0 {
 		blockType = constant.AuthBlockTypeTempBan
 		blockTTL = time.Duration(durationSeconds) * time.Second
-	} else if user.Status != models.UserStatusDisabled {
-		if err := s.db.WithContext(ctx).Model(user).Update("status", models.UserStatusDisabled).Error; err != nil {
-			return deleted, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新用户状态失败: %w", err))
-		}
-		user.Status = models.UserStatusDisabled
 	}
 
 	expiresAt := time.Now().UTC().Add(blockTTL)
@@ -978,7 +648,17 @@ func (s *AuthService) BanUser(ctx context.Context, operatorUserID, targetUserID 
 		OperatorUserID: operatorUserID,
 		ExpiresAt:      expiresAt.Unix(),
 	}
-	if err := s.setBlockInfo(ctx, targetUserID, blockInfo, blockTTL); err != nil {
+	deleted, err := s.revokeAllSessions(ctx, targetUserID, &blockInfo, blockTTL)
+	if err != nil {
+		return deleted, err
+	}
+	// 先阻止新签发并撤销现有会话，再把永久禁用写入用户表。
+	if blockType == constant.AuthBlockTypePermanent && user.Status != models.UserStatusDisabled {
+		if err := s.db.WithContext(ctx).Model(user).Update("status", models.UserStatusDisabled).Error; err != nil {
+			return deleted, apperr.Wrap(constant.CommonInternal, fmt.Errorf("更新用户状态失败: %w", err))
+		}
+	}
+	if err := s.revokeMCPTokens(ctx, targetUserID); err != nil {
 		return deleted, err
 	}
 
@@ -1026,13 +706,13 @@ func (s *AuthService) GetUserAuthDetail(ctx context.Context, userID uint) (*resp
 		return nil, err
 	}
 
-	profile, err := s.buildUserProfile(ctx, *user)
+	roleTags, err := s.userRoleTags(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
 
 	result := &response.UserAuthDetailResponse{
-		UserInfo:      profile,
+		UserInfo:      response.NewUserProfile(*user, roleTags),
 		Devices:       make([]response.AuthSessionSummary, 0),
 		Points:        user.Points,
 		PomodoroCount: user.PomodoroCount,
@@ -1075,37 +755,18 @@ func (s *AuthService) GetUserAuthDetail(ctx context.Context, userID uint) (*resp
 	return result, nil
 }
 
-// mapRoleTagToLegacyRole 将RBAC角色标签映射到旧的role字段（向前兼容）
-// 返回：1=普通用户，2=管理员，3=运营
-func (s *AuthService) mapRoleTagToLegacyRole(ctx context.Context, userID uint) int8 {
-	if s.rbac == nil {
-		return 1
-	}
-
-	snap, err := s.rbac.GetUserPermissionSnapshot(ctx, userID)
-	if err != nil {
-		return 1
-	}
-
-	hasAdmin := false
-	hasOperator := false
-	for _, tag := range snap.RoleTags {
-		if tag == constant.RoleTagAdmin {
-			hasAdmin = true
-			break
-		}
-		if tag == constant.RoleTagOperator {
-			hasOperator = true
+// legacyRole 保留既有 role 字段：1=普通用户，2=管理员，3=运营。
+func legacyRole(tags []string) int8 {
+	var role int8 = 1
+	for _, tag := range tags {
+		switch tag {
+		case constant.RoleTagAdmin:
+			return 2
+		case constant.RoleTagOperator:
+			role = 3
 		}
 	}
-
-	if hasAdmin {
-		return 2
-	}
-	if hasOperator {
-		return 3
-	}
-	return 1
+	return role
 }
 
 func (s *AuthService) findAdminUserByPhone(ctx context.Context, phone string) (*models.User, error) {

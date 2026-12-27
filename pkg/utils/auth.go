@@ -5,23 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
-	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
-
-// TokenClaims is the shared claim shape for access and refresh tokens.
-type TokenClaims struct {
-	UserID    uint   `json:"user_id"`
-	Role      int8   `json:"role,omitempty"`
-	TokenType string `json:"token_type"`
-	JTI       string `json:"jti"`
-	SID       string `json:"sid"`
-	jwt.RegisteredClaims
-}
 
 type DeviceInfo struct {
 	DeviceType string `json:"device_type"`
@@ -30,12 +18,16 @@ type DeviceInfo struct {
 
 type AuthSession struct {
 	UserID        uint   `json:"user_id"`
-	RefreshJTI    string `json:"refresh_jti"`
+	RefreshHash   string `json:"refresh_hash,omitempty"`
 	DeviceType    string `json:"device_type"`
 	ClientType    string `json:"client_type"`
 	IssuedAt      int64  `json:"issued_at"`
 	LastRefreshAt int64  `json:"last_refresh_at"`
 	ExpiresAt     int64  `json:"expires_at"`
+
+	// 旧会话首次续签时清除 JTI，只允许存量访问令牌在原有效期内过渡。
+	LegacyRefreshJTI  string `json:"refresh_jti,omitempty"`
+	LegacyAccessUntil int64  `json:"legacy_access_until,omitempty"`
 }
 
 type AuthBlockInfo struct {
@@ -43,14 +35,6 @@ type AuthBlockInfo struct {
 	Reason         string `json:"reason,omitempty"`
 	OperatorUserID uint   `json:"operator_user_id,omitempty"`
 	ExpiresAt      int64  `json:"expires_at"`
-}
-
-func GenerateAccessToken(userID uint, secret string, role int8, ttl time.Duration, sid string) (string, *TokenClaims, error) {
-	return generateToken(userID, secret, role, ttl, sid, constant.AuthTokenTypeAccess)
-}
-
-func GenerateRefreshToken(userID uint, secret string, ttl time.Duration, sid string) (string, *TokenClaims, error) {
-	return generateToken(userID, secret, 0, ttl, sid, constant.AuthTokenTypeRefresh)
 }
 
 const MCPKeyPrefix = "sk-yqlx-"
@@ -71,43 +55,6 @@ func GenerateMCPApiKey() (plainKey string, keyHash string, tokenID string, err e
 func HashMCPKey(plainKey string) string {
 	hash := sha256.Sum256([]byte(strings.TrimSpace(plainKey)))
 	return hex.EncodeToString(hash[:])
-}
-
-func generateToken(userID uint, secret string, role int8, ttl time.Duration, sid, tokenType string) (string, *TokenClaims, error) {
-	issuedAt := time.Now().UTC()
-	claims := &TokenClaims{
-		UserID:    userID,
-		Role:      role,
-		TokenType: tokenType,
-		JTI:       uuid.NewString(),
-		SID:       sid,
-		RegisteredClaims: jwt.RegisteredClaims{
-			IssuedAt:  jwt.NewNumericDate(issuedAt),
-			ExpiresAt: jwt.NewNumericDate(issuedAt.Add(ttl)),
-		},
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte(secret))
-	if err != nil {
-		return "", nil, err
-	}
-	return tokenString, claims, nil
-}
-
-func ParseToken(tokenString, secret string) (*TokenClaims, error) {
-	token, err := jwt.ParseWithClaims(tokenString, &TokenClaims{}, func(token *jwt.Token) (any, error) {
-		return []byte(secret), nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	claims, ok := token.Claims.(*TokenClaims)
-	if !ok || !token.Valid {
-		return nil, jwt.ErrTokenInvalidClaims
-	}
-	return claims, nil
 }
 
 func NewSessionID() string {
@@ -139,12 +86,6 @@ func ParseDeviceInfo(userAgent string) DeviceInfo {
 	}
 
 	return info
-}
-
-// GenerateJWT 生成JWT token
-func GenerateJWT(userID uint, secret string, role int8) (string, error) {
-	token, _, err := GenerateAccessToken(userID, secret, role, 7*24*time.Hour, NewSessionID())
-	return token, err
 }
 
 // HashPassword 密码加密

@@ -2,7 +2,9 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,10 +32,13 @@ type Config struct {
 	MinIO    `yaml:"minio"`
 	LLM      `yaml:"llm"`
 
+	// 仅用于验证迁移前签发的 JWT。新会话无需签名密钥。
 	JWTSecret          string        `yaml:"jwt_secret" env:"JWT_SECRET"`
 	RefreshTokenSecret string        `yaml:"refresh_token_secret" env:"REFRESH_TOKEN_SECRET" envDefault:""`
 	AccessTokenTTL     time.Duration `yaml:"access_token_ttl" env:"ACCESS_TOKEN_TTL" envDefault:"2h"`
 	RefreshTokenTTL    time.Duration `yaml:"refresh_token_ttl" env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
+	AdminOrigins       []string      `yaml:"admin_origins" env:"ADMIN_ORIGINS" envSeparator:","`
+	TrustedProxies     []string      `yaml:"trusted_proxies" env:"TRUSTED_PROXIES" envSeparator:","`
 	ServerPort         string        `yaml:"server_port" env:"SERVER_PORT" envDefault:"8085"`
 	WechatAppID        string        `yaml:"wechat_app_id" env:"WECHAT_APP_ID"`
 	WechatAppSecret    string        `yaml:"wechat_app_secret" env:"WECHAT_APP_SECRET" envDefault:""`
@@ -74,8 +79,41 @@ var GlobalConfig = sync.OnceValue[*Config](func() *Config {
 	if err := load(cfg); err != nil {
 		panic(err.Error())
 	}
+	cfg.AdminOrigins = normalizeAdminOrigins(cfg.AdminOrigins)
+	cfg.TrustedProxies = normalizeTrustedProxies(cfg.TrustedProxies)
 	return cfg
 })
+
+func normalizeTrustedProxies(values []string) []string {
+	var proxies []string
+	for _, raw := range values {
+		if proxy := strings.TrimSpace(raw); proxy != "" {
+			proxies = append(proxies, proxy)
+		}
+	}
+	return proxies
+}
+
+// 只规范化配置值，浏览器提交的 Origin 仍须精确匹配。
+func normalizeAdminOrigins(values []string) []string {
+	var origins []string
+	for _, raw := range values {
+		value := strings.TrimRight(strings.TrimSpace(raw), "/")
+		u, err := url.Parse(value)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || value != "https://"+u.Host ||
+			strings.Contains(u.Host, "*") || strings.HasSuffix(u.Host, ":") {
+			continue
+		}
+		if port := u.Port(); port != "" {
+			n, err := strconv.ParseUint(port, 10, 16)
+			if err != nil || n == 0 {
+				continue
+			}
+		}
+		origins = append(origins, value)
+	}
+	return origins
+}
 
 // GlobalRuntime is a singleton instance of Runtime used by low-level packages that
 // need process settings without requiring the full application config.

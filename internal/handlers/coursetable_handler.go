@@ -54,6 +54,9 @@ func (h *CourseTableHandler) GetCourseTable(c *gin.Context) {
 		return
 	}
 
+	if req.LastModified != nil {
+		c.Set(constant.LogFieldCacheHit, !result.HasChanges)
+	}
 	// 统一返回200状态码，通过has_changes字段标识数据变化
 	helper.SuccessResponse(c, result)
 }
@@ -91,6 +94,7 @@ func (h *CourseTableHandler) SearchClasses(c *gin.Context) {
 		return
 	}
 
+	c.Set(constant.LogFieldResultCount, result.Total)
 	helper.SuccessResponse(c, result)
 }
 

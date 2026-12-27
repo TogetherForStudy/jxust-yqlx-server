@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -14,7 +15,20 @@ import (
 func Logger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		query := c.Request.URL.RawQuery
+		// 在任何处理器、鉴权及异常恢复之前确定日志策略，校验失败也适用。
+		path := strings.TrimSuffix(c.Request.URL.Path, "/")
+		switch path {
+		case constant.TelemetryIngestPath, constant.TelemetryConfigPath:
+			c.Set(constant.LogFieldStripIdentity, true)
+		case "/api/v0/schedule/teacher-locations", "/api/v0/schedule/audit-courses",
+			"/api/v0/schedule/teachers/suggest", "/api/v0/schedule/courses/suggest",
+			"/api/v0/reviews/teacher":
+			c.Set(constant.LogFieldStripQuery, true)
+		default:
+			if strings.HasSuffix(path, "/search") || strings.HasPrefix(path, "/api/v0/auth/") || strings.HasPrefix(path, "/api/v0/admin/auth/") {
+				c.Set(constant.LogFieldStripQuery, true)
+			}
+		}
 
 		c.Next()
 
@@ -40,7 +54,16 @@ func Logger() gin.HandlerFunc {
 			"latency":       latency.String(),
 			"response_size": c.Writer.Size(),
 		}
-		if query != "" {
+		if routeTemplate := c.FullPath(); routeTemplate != "" {
+			logFields["route_template"] = routeTemplate
+		}
+		if resultCount, exists := c.Get(constant.LogFieldResultCount); exists {
+			logFields["result_count"] = resultCount
+		}
+		if cacheHit, exists := c.Get(constant.LogFieldCacheHit); exists {
+			logFields["cache_hit"] = cacheHit
+		}
+		if query := c.Request.URL.RawQuery; query != "" && !c.GetBool(constant.LogFieldStripQuery) && !c.GetBool(constant.LogFieldStripIdentity) {
 			logFields["query"] = query
 		}
 		if len(c.Errors) > 0 {

@@ -31,7 +31,9 @@ func parserCtxToMapStringString(ctx context.Context, extraFields int) map[string
 	result := make(map[string]string, 10+extraFields)
 
 	// Extract RequestID
-	result["request_id"] = utils.GetRequestID(ctx)
+	if requestID := utils.GetRequestID(ctx); requestID != "" {
+		result["request_id"] = requestID
+	}
 
 	// Extract Timestamp
 	if timestamp, ok := ctx.Value(ctxKeyTimestamp).(time.Time); ok {
