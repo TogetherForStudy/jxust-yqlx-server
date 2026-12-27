@@ -70,8 +70,10 @@ cp -n cmd/apiserver/.env.example .env
 | `make test` | 运行 Go 测试，包括接口覆盖与文档一致性检查 |
 | `go test -race ./...` | 检查并发访问 |
 | `make openapi` | 从生成器登记的接口与 Go DTO 更新规范 |
-| `make build-apiserver` | 交叉编译 Linux amd64 程序到 `bin/apiserver` |
+| `make build-apiserver` | 使用 Sonic、`-trimpath` 和 `-ldflags="-w -s"` 交叉编译 Linux amd64 程序到 `bin/apiserver` |
 | `make docker-build` | 构建 `gojxust-app:nightly` 镜像 |
+
+默认构建使用 `GOAMD64=v1` 和 Go 的 `-pgo=auto`，后者会查找 `cmd/apiserver/default.pgo`。目标 CPU 支持 v3 时，可用 `make build-apiserver GOAMD64=v3 PGO=temp/pgo/cpu.pprof` 试用本地采样文件。使用 `PGO=off` 构建对照版本。
 
 发布时配置 `GIN_MODE=release`、`IMAGE_SIGN_SECRET` 和允许的管理端来源。二进制从工作目录加载配置，容器运行时通过环境变量传入配置，并挂载 `IMAGE_DIR` 对应的持久目录。容器需要可访问 MySQL 与 Redis 的地址。
 

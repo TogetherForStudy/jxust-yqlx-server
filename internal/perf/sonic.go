@@ -17,6 +17,10 @@ import (
 )
 
 func init() {
+	if sonic.APIKind != sonic.UseSonicJSON {
+		logger.Warn("Sonic is using encoding/json compatibility mode")
+		return
+	}
 	logger.Infoln("Init Just-In-Time Compilation for Sonic")
 	_ = sonic.Pretouch(reflect.TypeOf(&request.WechatLoginRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.AdminLoginRequest{}))
@@ -26,7 +30,6 @@ func init() {
 	_ = sonic.Pretouch(reflect.TypeOf(&request.SubmitPracticeRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.GetProjectUsageRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.GetNotificationsRequest{}))
-	_ = sonic.Pretouch(reflect.TypeOf(&request.MaterialListRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.MaterialListRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.MaterialSearchRequest{}))
 
