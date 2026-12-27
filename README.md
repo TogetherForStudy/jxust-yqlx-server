@@ -75,7 +75,9 @@ cp -n cmd/apiserver/.env.example .env
 
 发布时配置 `GIN_MODE=release`、`IMAGE_SIGN_SECRET` 和允许的管理端来源。二进制从工作目录加载配置，容器运行时通过环境变量传入配置，并挂载 `IMAGE_DIR` 对应的持久目录。容器需要可访问 MySQL 与 Redis 的地址。
 
-存量环境升级参考 [SQL 增量脚本](scripts/migrations/)。发布记录由 [GitHub 工作流](.github/workflows/release.yml) 写入 [CHANGELOGS](CHANGELOGS/)。
+面向 `main` 的相关 PR 在创建、重新打开或转为待评审时触发 [CI](.github/workflows/ci.yml)，执行 `go vet`、Go 测试和 Linux 构建。追加提交后可在 Actions 中手动运行 CI，手动运行还会构建 Docker 镜像并执行 MySQL、Redis 端到端测试。
+
+存量环境升级参考 [SQL 增量脚本](scripts/migrations/)。发布版本可在 [GitHub Releases](https://github.com/TogetherForStudy/jxust-yqlx-server/releases) 创建，历史记录见 [CHANGELOGS](CHANGELOGS/)。
 
 ## 许可
 

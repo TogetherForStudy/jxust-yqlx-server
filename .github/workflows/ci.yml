@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/ci.yml'
+      - '**/*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - 'cmd/apiserver/Dockerfile'
+      - 'docker-compose.yml'
+      - 'docs/openapi/openapi.json'
+      - 'scripts/e2e_test.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !contains(github.event.pull_request.title, 'WIP'))
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: make build-apiserver
+
+      - name: Build Docker image
+        if: github.event_name == 'workflow_dispatch'
+        run: make docker-build
+      - uses: actions/setup-python@v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          python-version: '3.12'
+      - name: Run E2E with MySQL and Redis
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PASSWORD: root
+          REDIS_HOST: 127.0.0.1
+          INIT_RBAC: 'true'
+          GIN_MODE: debug
+          SERVER_PORT: '8080'
+          HOST: 127.0.0.1:8080
+          IMAGE_DIR: ${{ runner.temp }}/images
+        run: |
+          python -m pip install httpx
+          docker compose up -d --wait --wait-timeout 120
+          ./bin/apiserver > "$RUNNER_TEMP/apiserver.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/health
+          python scripts/e2e_test.py --base-url http://127.0.0.1:8080
+      - name: Remove E2E services
+        if: always() && github.event_name == 'workflow_dispatch'
+        run: docker compose down -v

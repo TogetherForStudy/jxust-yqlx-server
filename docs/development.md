@@ -21,7 +21,7 @@ INIT_RBAC=true go run ./cmd/apiserver
 
 ## 权限脚本
 
-- [init_rbac.sql](../scripts/init_rbac.sql) 适用于已建表的开发库和 CI。脚本重建基础、活跃、运营角色的权限绑定。原精简脚本中的角色和权限均已包含在此脚本中。
+- [init_rbac.sql](../scripts/init_rbac.sql) 适用于已建表的开发库。脚本重建基础、活跃、运营角色的权限绑定。手动运行 [CI](../.github/workflows/ci.yml) 时，E2E 使用 `INIT_RBAC=true` 初始化临时数据库。
 - [init_dev_data.sql](../scripts/init_dev_data.sql) 提供开发数据。模拟登录支持 `basic`、`active`、`verified`、`operator`、`admin`，其路由仅在非 release 模式注册。
 - 存量环境根据缺失权限选择 [migrations](../scripts/migrations/) 下的图片、课表或 MCP 增量脚本。使用 `utf8mb4` 导入，核对实际角色绑定和权限缓存。
 
