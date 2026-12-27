@@ -3,12 +3,15 @@ package models
 import "time"
 
 type Meal struct {
-	ID              uint      `gorm:"primaryKey" json:"id"`
-	Campus          string    `gorm:"size:16;not null;uniqueIndex:uk_meal;index:idx_meal_pool" json:"campus"`
-	Name            string    `gorm:"size:64;not null;uniqueIndex:uk_meal" json:"name"`
-	Location        string    `gorm:"size:100;not null;uniqueIndex:uk_meal" json:"location"`
-	Tip             string    `gorm:"type:text;comment:同学建议" json:"tip"`
-	Enabled         bool      `gorm:"not null;index:idx_meal_pool" json:"enabled"`
+	ID       uint   `gorm:"primaryKey" json:"id"`
+	Campus   string `gorm:"size:16;not null;uniqueIndex:uk_meal;index:idx_meal_pool" json:"campus"`
+	Name     string `gorm:"size:64;not null;uniqueIndex:uk_meal" json:"name"`
+	Location string `gorm:"size:100;not null;uniqueIndex:uk_meal" json:"location"`
+	Tip      string `gorm:"type:text;comment:同学建议" json:"tip"`
+	Enabled  bool   `gorm:"not null;index:idx_meal_pool" json:"enabled"`
+	// 指针区分未设置和显式关闭，避免 GORM 在创建时把 false 替换成默认值。
+	LunchAvailable  *bool     `gorm:"not null;default:true;comment:是否供应午餐" json:"lunch_available"`
+	DinnerAvailable *bool     `gorm:"not null;default:true;comment:是否供应晚餐" json:"dinner_available"`
 	SupperAvailable bool      `gorm:"not null;default:false;comment:是否供应夜宵" json:"supper_available"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`

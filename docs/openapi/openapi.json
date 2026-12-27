@@ -337,6 +337,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "dinner_available": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -347,6 +351,10 @@
           },
           "location": {
             "type": "string"
+          },
+          "lunch_available": {
+            "nullable": true,
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -925,15 +933,24 @@
             ],
             "type": "string"
           },
+          "dinner_available": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "location": {
             "maxLength": 100,
             "type": "string"
+          },
+          "lunch_available": {
+            "nullable": true,
+            "type": "boolean"
           },
           "name": {
             "maxLength": 64,
             "type": "string"
           },
           "supper_available": {
+            "nullable": true,
             "type": "boolean"
           },
           "tip": {
@@ -1360,7 +1377,15 @@
       },
       "request_SetMealStatusRequest": {
         "properties": {
+          "dinner_available": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "lunch_available": {
             "nullable": true,
             "type": "boolean"
           },
@@ -1557,15 +1582,24 @@
             ],
             "type": "string"
           },
+          "dinner_available": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "location": {
             "maxLength": 100,
             "type": "string"
+          },
+          "lunch_available": {
+            "nullable": true,
+            "type": "boolean"
           },
           "name": {
             "maxLength": 64,
             "type": "string"
           },
           "supper_available": {
+            "nullable": true,
             "type": "boolean"
           },
           "tip": {
@@ -1860,6 +1894,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "dinner_available": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "dislikes": {
             "format": "int64",
             "type": "integer"
@@ -1878,6 +1916,10 @@
           },
           "location": {
             "type": "string"
+          },
+          "lunch_available": {
+            "nullable": true,
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -2754,6 +2796,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "dinner_available": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -2764,6 +2810,10 @@
           },
           "location": {
             "type": "string"
+          },
+          "lunch_available": {
+            "nullable": true,
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -10244,6 +10294,24 @@
           },
           {
             "in": "query",
+            "name": "lunch_available",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dinner_available",
+            "required": false,
+            "schema": {
+              "nullable": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "supper_available",
             "required": false,
             "schema": {
@@ -10368,6 +10436,7 @@
         "x-permission": "meal.manage"
       },
       "post": {
+        "description": "默认供应午餐和晚餐，夜宵默认关闭。",
         "operationId": "post_api_v0_admin_meals",
         "parameters": [
           {
@@ -10489,7 +10558,7 @@
     },
     "/api/v0/admin/meals/{id}": {
       "put": {
-        "description": "tip 为同学建议，省略时保留原值，传空字符串可清空。",
+        "description": "省略的餐段开关和同学建议保留原值。tip 传空字符串可清空。",
         "operationId": "put_api_v0_admin_meals_id",
         "parameters": [
           {
@@ -10737,7 +10806,7 @@
             "BearerAuth": []
           }
         ],
-        "summary": "更新启用或夜宵供应状态",
+        "summary": "更新启用状态或各餐段供应状态",
         "tags": [
           "Meals"
         ],
@@ -24861,6 +24930,7 @@
     },
     "/api/v0/meals/draw": {
       "post": {
+        "description": "仅抽取本校区当前餐段供应的上架菜品。每人每餐段一次，优先避开最近三次的菜品和本人差评。",
         "operationId": "post_api_v0_meals_draw",
         "parameters": [
           {

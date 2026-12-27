@@ -292,6 +292,8 @@ type AdminMealsParams struct {
 	Tip             string `json:"tip,omitempty" jsonschema:"同学建议，action=create 可选"`
 	Query           string `json:"query,omitempty" jsonschema:"名称或位置关键词，action=list 可选"`
 	Enabled         *bool  `json:"enabled,omitempty" jsonschema:"上架状态，list 可筛选，setStatus 可更新"`
+	LunchAvailable  *bool  `json:"lunch_available,omitempty" jsonschema:"是否供应午餐，list 可筛选，create 默认开启，setStatus 可更新"`
+	DinnerAvailable *bool  `json:"dinner_available,omitempty" jsonschema:"是否供应晚餐，list 可筛选，create 默认开启，setStatus 可更新"`
 	SupperAvailable *bool  `json:"supper_available,omitempty" jsonschema:"是否供应夜宵，list 可筛选，create 默认关闭，setStatus 可更新"`
 	Page            int    `json:"page,omitempty"`
 	PageSize        int    `json:"page_size,omitempty"`
