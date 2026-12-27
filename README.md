@@ -2,7 +2,7 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-0F766E?style=flat-square)](./LICENSE)
 
-「江理一起来学」的 Go 服务端，为微信小程序、管理网页和 MCP 客户端提供校园服务。项目使用 Go 1.27.3、Gin、GORM、MySQL 和 Redis。
+「江理一起来学」的 Go 服务端，为微信小程序、管理网页和 MCP 客户端提供校园服务。项目使用 Go 1.27.5、Gin、GORM、MySQL 和 Redis。
 
 [服务端](https://github.com/TogetherForStudy/jxust-yqlx-server) · [管理后台](https://github.com/TogetherForStudy/jxust-yqlx-admin) · [微信小程序](https://github.com/TogetherForStudy/jxust-yqlx-weapp)
 

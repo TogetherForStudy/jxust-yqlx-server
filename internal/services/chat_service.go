@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
+	"go.uber.org/zap/exp/zapslog"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
@@ -84,7 +86,7 @@ func (r *redisCheckPointStore) Set(ctx context.Context, checkPointID string, che
 }
 
 type ChatService struct {
-	httpClient      *http.Client // 复用的 HTTP 客户端,用于 MCP 等外部请求,减少GC压力和连接创建开销
+	httpClient      *http.Client // 供模型请求复用
 	db              *gorm.DB
 	cfg             *config.Config
 	llm             einomodel.ToolCallingChatModel
@@ -96,7 +98,7 @@ func NewChatService(db *gorm.DB, cfg *config.Config) *ChatService {
 	return &ChatService{
 		db:              db,
 		cfg:             cfg,
-		httpClient:      &http.Client{Timeout: 30 * time.Second}, // todo: 全局 http client 可以考虑放到更上层统一管理
+		httpClient:      &http.Client{Timeout: 30 * time.Second},
 		checkPointStore: newRedisCheckPointStore(),
 	}
 }
@@ -120,11 +122,11 @@ func (s *ChatService) initRAGFlowMCP(ctx context.Context, userID, conversationID
 	}
 
 	headers := ragflowMCPHeaders(s.cfg.LLM.RAGFlowAPIKey)
+	// 使用 SDK 默认 HTTP 客户端的同源重定向策略，保护 api_key 和会话内容。
 	mcpClient, err := client.NewStreamableHttpClient(ragflowURL,
 		transport.WithHTTPHeaders(headers),
 		transport.WithHTTPTimeout(30*time.Second),
-		transport.WithHTTPLogger(logger.L()),
-		transport.WithHTTPBasicClient(s.httpClient),
+		transport.WithHTTPLogger(slog.New(zapslog.NewHandler(logger.L().Desugar().Core()))),
 	)
 	if err != nil {
 		logger.ErrorCtx(ctx, map[string]any{

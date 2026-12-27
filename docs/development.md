@@ -2,7 +2,7 @@
 
 ## 本地启动
 
-准备 Go 1.27.3、Docker Compose 和 Python 3.10+。从仓库根目录执行以下命令。已有本地配置时直接核对连接参数。
+准备 Go 1.27.5、Docker Compose 和 Python 3.10+。从仓库根目录执行以下命令。已有本地配置时直接核对连接参数。
 
 ```sh
 docker compose -f docker-compose.yml up -d
