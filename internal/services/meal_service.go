@@ -120,7 +120,7 @@ func (s *MealService) History(ctx context.Context, userID uint, page *utils.Pagi
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	err := query.Select("d.id, d.meal_id, d.created_at, m.campus, m.name, m.location, COALESCE(v.rating, 0) AS rating").
+	err := query.Select("d.id, d.meal_id, d.created_at, m.campus, m.name, m.location, m.tip, COALESCE(v.rating, 0) AS rating").
 		Joins("JOIN meals AS m ON m.id = d.meal_id").
 		Joins("LEFT JOIN meal_votes AS v ON v.meal_id = d.meal_id AND v.user_id = d.user_id").
 		Order("d.id DESC").Limit(page.Size).Offset(page.Offset).Find(&rows).Error
@@ -174,10 +174,11 @@ func (s *MealService) Create(ctx context.Context, req request.CreateMealRequest)
 		Campus:          req.Campus,
 		Name:            strings.TrimSpace(req.Name),
 		Location:        strings.TrimSpace(req.Location),
+		Tip:             strings.TrimSpace(req.Tip),
 		Enabled:         true,
 		SupperAvailable: req.SupperAvailable,
 	}
-	if meal.Name == "" {
+	if meal.Name == "" || len(meal.Tip) > constant.MealTipMaxBytes {
 		return nil, apperr.Validation()
 	}
 	result := s.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&meal)
@@ -217,13 +218,20 @@ func (s *MealService) Update(ctx context.Context, id uint, req request.UpdateMea
 	meal.Name = name
 	meal.Location = location
 	meal.SupperAvailable = req.SupperAvailable
-	err := db.Model(&meal).Updates(map[string]any{
+	updates := map[string]any{
 		"campus":           meal.Campus,
 		"name":             meal.Name,
 		"location":         meal.Location,
 		"supper_available": meal.SupperAvailable,
-	}).Error
-	if err != nil {
+	}
+	if req.Tip != nil {
+		meal.Tip = strings.TrimSpace(*req.Tip)
+		if len(meal.Tip) > constant.MealTipMaxBytes {
+			return nil, apperr.Validation()
+		}
+		updates["tip"] = meal.Tip
+	}
+	if err := db.Model(&meal).Updates(updates).Error; err != nil {
 		return nil, err
 	}
 	return &meal, nil

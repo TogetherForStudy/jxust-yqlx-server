@@ -693,6 +693,7 @@ func (th *mcpToolHandlers) handleAdminMeals(ctx context.Context, req mcp.CallToo
 			Campus:          params.Campus,
 			Name:            params.Name,
 			Location:        params.Location,
+			Tip:             params.Tip,
 			SupperAvailable: params.SupperAvailable != nil && *params.SupperAvailable,
 		})
 		if err != nil {

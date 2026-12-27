@@ -1986,6 +1986,7 @@ func buildOperations() []operation {
 			withJSONBodyType[req.CreateMealRequest](), withEnvelopeType[models.Meal](),
 		),
 		op("PUT", "/api/v0/admin/meals/{id}", "Meals", "编辑餐品",
+			withDescription("tip 为同学建议，省略时保留原值，传空字符串可清空。"),
 			withSecurity(constant.PermissionMealManage), withParams(pathIntParam("id", "餐品 ID")),
 			withJSONBodyType[req.UpdateMealRequest](), withEnvelopeType[models.Meal](),
 		),

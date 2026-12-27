@@ -104,5 +104,8 @@ func AutoMigrate(db *gorm.DB) error {
 	if err != nil {
 		return err
 	}
+	if err := migrateMealTips(db); err != nil {
+		return fmt.Errorf("migrate meal tips: %w", err)
+	}
 	return seedMeals(db)
 }

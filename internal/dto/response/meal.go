@@ -19,6 +19,7 @@ type MealHistoryItem struct {
 	Campus    string    `json:"campus"`
 	Name      string    `json:"name"`
 	Location  string    `json:"location"`
+	Tip       string    `json:"tip"`
 	CreatedAt time.Time `json:"created_at"`
 	Rating    int8      `json:"rating"`
 }

@@ -11,4 +11,5 @@ const (
 
 	MealStatsDays    = 30
 	MealRankingLimit = 30
+	MealTipMaxBytes  = 65535 // MySQL TEXT
 )
