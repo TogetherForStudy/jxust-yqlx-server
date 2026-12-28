@@ -46,7 +46,7 @@ func allowedAdminOrigin(r *http.Request, cfg *config.Config) bool {
 		return slices.Contains(cfg.AdminOrigins, origin)
 	}
 	// 仅开发环境同一回环主机上的 Vite 可以使用 HTTP。
-	if cfg.GinMode == gin.ReleaseMode {
+	if cfg.IsRelease() {
 		return false
 	}
 	host, _, _ := strings.Cut(r.Host, ":")

@@ -17,7 +17,7 @@ import (
 
 func TestBrowserSession(t *testing.T) {
 	origin := "https://admin.example.test"
-	cfg := &config.Config{Runtime: config.Runtime{GinMode: gin.ReleaseMode}, AdminOrigins: []string{origin}}
+	cfg := &config.Config{Runtime: config.Runtime{RunningLevel: "release"}, AdminOrigins: []string{origin}}
 	expires := time.Now().Add(time.Hour).Unix()
 	r := gin.New()
 	r.Use(middleware.CORS(cfg))

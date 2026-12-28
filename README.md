@@ -39,7 +39,7 @@ cp -n cmd/apiserver/.env.example .env
 
 | 变量名 | 默认值 / 示例 | 说明 |
 | :--- | :--- | :--- |
-| `GIN_MODE` | `debug` | 运行模式（`debug` / `test` / `release`，`release` 下禁用 mock 登录并强制校验图片签名密钥） |
+| `ENV_RUNNING_LEVEL` | `info`（本地模板 `debug`） | `debug`、`test`、`release` 同时决定运行模式和日志级别。`debug` 输出调试日志，`test` 和 `release` 输出 info 及以上日志。`release` 禁用模拟登录，要求图片签名 |
 | `SERVER_PORT` | `8085`（模板 `8080`） | HTTP 服务监听端口 |
 | `TRUSTED_PROXIES` | 空 | 默认使用直连 IP。代理 IP 或 CIDR 用逗号分隔，自动去除两端空格并忽略空项。任一非空地址格式错误时整组回退为直连模式 |
 | `DB_HOST` / `DB_PORT` / `DB_NAME` | `localhost` / `3306` / `gojxust` | MySQL 连接地址、端口与数据库名（配合 `DB_USERNAME`、`DB_PASSWORD`） |
@@ -61,7 +61,9 @@ cp -n cmd/apiserver/.env.example .env
 
 使用反向代理时，按 API 实际看到的代理地址设置 `TRUSTED_PROXIES`。例如同机 Nginx 通过回环地址转发时可填 `127.0.0.1,::1`，外层代理应按真实来源重写客户端 IP 转发头。否则同一代理后的用户可能共用遥测限额。Redis 限流不可用时，遥测接口返回成功并跳过该批写入。
 
-使用 `yqlx-config.yaml` 时，在文件顶层以字符串列表配置 `trusted_proxies` 和 `admin_origins`。
+使用 `yqlx-config.yaml` 时，在文件顶层设置 `running_level`，并以字符串列表配置 `trusted_proxies` 和 `admin_origins`。
+
+从 `GIN_MODE`（YAML 的 `gin_mode`）迁移时，将运行模式写入 `ENV_RUNNING_LEVEL`（`running_level`），再移除旧配置。迁移期间任一项为 `release` 都会启用生产限制，避免旧部署因单独开启调试日志而意外开放模拟登录。原有日志值 `info`、`warning`、`error`、`fatal` 仍控制日志阈值；使用这些值时沿用旧模式，未设置旧模式则为 `debug`。
 
 ## 开发与发布
 
@@ -76,7 +78,7 @@ cp -n cmd/apiserver/.env.example .env
 
 默认构建使用 `GOAMD64=v1` 和 Go 的 `-pgo=auto`，后者会查找 `cmd/apiserver/default.pgo`。目标 CPU 支持 v3 时，可用 `make build-apiserver GOAMD64=v3 PGO=temp/pgo/cpu.pprof` 试用本地采样文件。使用 `PGO=off` 构建对照版本。
 
-发布时配置 `GIN_MODE=release`、`IMAGE_SIGN_SECRET` 和允许的管理端来源。二进制从工作目录加载配置，容器运行时通过环境变量传入配置，并挂载 `IMAGE_DIR` 对应的持久目录。容器需要可访问 MySQL 与 Redis 的地址。
+发布时配置 `ENV_RUNNING_LEVEL=release`、`IMAGE_SIGN_SECRET` 和允许的管理端来源。二进制从工作目录加载配置，容器运行时通过环境变量传入配置，并挂载 `IMAGE_DIR` 对应的持久目录。容器需要可访问 MySQL 与 Redis 的地址。
 
 ### 1Panel 不停机发布
 

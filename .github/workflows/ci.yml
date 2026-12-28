@@ -53,7 +53,7 @@ jobs:
           DB_PASSWORD: root
           REDIS_HOST: 127.0.0.1
           INIT_RBAC: 'true'
-          GIN_MODE: debug
+          ENV_RUNNING_LEVEL: debug
           SERVER_PORT: '8080'
           HOST: 127.0.0.1:8080
           IMAGE_DIR: ${{ runner.temp }}/images

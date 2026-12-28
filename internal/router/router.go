@@ -32,7 +32,7 @@ func configureTrustedProxies(r *gin.Engine, proxies []string) {
 func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.MaterialService) *gin.Engine {
 	r := gin.New()
 	configureTrustedProxies(r, cfg.TrustedProxies)
-	if cfg.GinMode == gin.ReleaseMode && len(cfg.AdminOrigins) == 0 {
+	if cfg.IsRelease() && len(cfg.AdminOrigins) == 0 {
 		logger.Warnf("No valid ADMIN_ORIGINS configured, browser admin authentication will reject all origins")
 	}
 	r.HandleMethodNotAllowed = true
@@ -197,7 +197,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 		{
 			auth.POST("/wechat-login", authHandler.WechatLogin)
 			auth.POST("/refresh", authHandler.RefreshToken)
-			if cfg.GinMode != gin.ReleaseMode {
+			if !cfg.IsRelease() {
 				auth.POST("/mock-wechat-login", authHandler.MockWechatLogin)
 			}
 		}

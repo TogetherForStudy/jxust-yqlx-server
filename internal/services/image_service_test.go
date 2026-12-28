@@ -110,14 +110,14 @@ func TestResolveImagePublicBase(t *testing.T) {
 func TestAllowUnsignedServe(t *testing.T) {
 	dir := t.TempDir()
 	debug := NewImageService(nil, &config.Config{
-		Runtime:  config.Runtime{GinMode: "debug"},
+		Runtime:  config.Runtime{RunningLevel: "debug"},
 		ImageDir: dir,
 	})
 	if !debug.AllowUnsignedServe() {
 		t.Fatal("debug without secret should allow unsigned serve")
 	}
 	release := NewImageService(nil, &config.Config{
-		Runtime:  config.Runtime{GinMode: "release"},
+		Runtime:  config.Runtime{RunningLevel: "release"},
 		ImageDir: dir,
 	})
 	if release.AllowUnsignedServe() {
@@ -127,7 +127,7 @@ func TestAllowUnsignedServe(t *testing.T) {
 		t.Fatal("empty secret is not sign-required")
 	}
 	signed := NewImageService(nil, &config.Config{
-		Runtime:         config.Runtime{GinMode: "release"},
+		Runtime:         config.Runtime{RunningLevel: "release"},
 		ImageDir:        dir,
 		ImageSignSecret: "s",
 	})

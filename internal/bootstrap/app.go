@@ -83,9 +83,7 @@ func New() *App {
 
 // Run 启动HTTP服务器并阻塞等待关闭信号，收到信号后执行优雅关闭。
 func (a *App) Run() {
-	if a.cfg.GinMode == gin.ReleaseMode {
-		gin.SetMode(gin.ReleaseMode)
-	}
+	gin.SetMode(a.cfg.Mode())
 
 	r := router.NewRouter(a.db, a.cfg, a.materials)
 
