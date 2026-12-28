@@ -2,6 +2,12 @@ package constant
 
 const DefaultDBMaxOpenConns = 24
 
+const (
+	RuntimeDebug   = "debug"
+	RuntimeTest    = "test"
+	RuntimeRelease = "release"
+)
+
 // 对 MCP / 小程序公开的系统配置键。管理端仍可读写全部 key。
 const (
 	ConfigKeyExchangeNotice    = "exchangeNotice"

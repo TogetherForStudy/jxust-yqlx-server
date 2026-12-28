@@ -21,7 +21,32 @@ const configFileName = "yqlx-config.yaml"
 type Runtime struct {
 	RunningLevel string `yaml:"running_level" env:"ENV_RUNNING_LEVEL" envDefault:"info"`
 	LogFormat    string `yaml:"log_format" env:"ENV_LOG_FORMAT" envDefault:""`
-	GinMode      string `yaml:"gin_mode" env:"GIN_MODE" envDefault:"debug"`
+	// Deprecated: 仅兼容旧部署，新配置使用 ENV_RUNNING_LEVEL / running_level。
+	GinMode string `yaml:"gin_mode,omitempty" env:"GIN_MODE"`
+}
+
+func (r Runtime) Level() string {
+	return strings.ToLower(strings.TrimSpace(r.RunningLevel))
+}
+
+// Mode 将运行级别映射到应用和 Gin 共用的模式。旧部署可能在 release 下单独开启 debug 日志。
+func (r Runtime) Mode() string {
+	level := r.Level()
+	legacy := strings.ToLower(strings.TrimSpace(r.GinMode))
+	switch {
+	case level == constant.RuntimeRelease || legacy == constant.RuntimeRelease:
+		return constant.RuntimeRelease
+	case level == constant.RuntimeDebug || level == constant.RuntimeTest:
+		return level
+	case legacy == constant.RuntimeTest:
+		return constant.RuntimeTest
+	default:
+		return constant.RuntimeDebug
+	}
+}
+
+func (r Runtime) IsRelease() bool {
+	return r.Mode() == constant.RuntimeRelease
 }
 
 type Config struct {

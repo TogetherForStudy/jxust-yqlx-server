@@ -29,7 +29,7 @@ type ImageService struct {
 	dir        string
 	publicBase string
 	signSecret string
-	ginMode    string
+	release    bool
 	maxBytes   int64
 }
 
@@ -39,16 +39,12 @@ func NewImageService(db *gorm.DB, cfg *config.Config) *ImageService {
 	if maxBytes <= 0 {
 		maxBytes = constant.DefaultImageMaxBytes
 	}
-	ginMode := ""
-	if cfg != nil {
-		ginMode = strings.TrimSpace(cfg.GinMode)
-	}
 	svc := &ImageService{
 		db:         db,
 		dir:        dir,
 		publicBase: resolveImagePublicBase(cfg),
 		signSecret: strings.TrimSpace(cfg.ImageSignSecret),
-		ginMode:    ginMode,
+		release:    cfg.IsRelease(),
 		maxBytes:   maxBytes,
 	}
 	if err := os.MkdirAll(filepath.Join(svc.dir, constant.ImageTmpDirName), 0o755); err != nil {
@@ -56,7 +52,7 @@ func NewImageService(db *gorm.DB, cfg *config.Config) *ImageService {
 	} else {
 		logger.Infof("本地图片存储 dir=%s public_base=%s max_bytes=%d", svc.dir, svc.publicBase, svc.maxBytes)
 	}
-	if svc.signSecret == "" && isReleaseGinMode(svc.ginMode) {
+	if svc.signSecret == "" && svc.release {
 		logger.Warnf("IMAGE_SIGN_SECRET 未配置，release 模式下将拒绝出图")
 	}
 	return svc
@@ -74,14 +70,9 @@ func (s *ImageService) SignRequired() bool {
 	return s.signSecret != ""
 }
 
-// AllowUnsignedServe 仅 debug 且未配置密钥时允许无签名出图。
-// release 下密钥为空则失败关闭，避免和 /images/sign 行为相反。
+// AllowUnsignedServe 仅非 release 且未配置密钥时允许无签名出图。
 func (s *ImageService) AllowUnsignedServe() bool {
-	return s.signSecret == "" && !isReleaseGinMode(s.ginMode)
-}
-
-func isReleaseGinMode(mode string) bool {
-	return strings.EqualFold(strings.TrimSpace(mode), "release")
+	return s.signSecret == "" && !s.release
 }
 
 func (s *ImageService) SignMarkdownImages(content string) string {

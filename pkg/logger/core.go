@@ -34,7 +34,7 @@ func init() {
 	once.Do(func() {
 		runtimeCfg := config.NewRuntime()
 		logFormat = runtimeCfg.LogFormat
-		runningLevel = runtimeCfg.RunningLevel
+		runningLevel = runtimeCfg.Level()
 		zlog = NewLogger()
 		zlog = zlog.WithOptions(zap.AddCallerSkip(1))
 	})
