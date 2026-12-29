@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/config"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers"
@@ -122,8 +123,23 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	mcpTokenHandler := handlers.NewMCPTokenHandler(mcpTokenService)
 	telemetryHandler := handlers.NewTelemetryHandler(telemetryService)
 
-	// 健康检查
+	// 普通探活保持轻量。发布切流前单独确认数据库与登录、刷题依赖的 Redis。
 	r.GET("/health", func(c *gin.Context) {
+		if c.Query("ready") == "true" {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+			defer cancel()
+			sqlDB, err := db.DB()
+			if err != nil || sqlDB.PingContext(ctx) != nil || ca == nil {
+				helper.HandleErrCode(c, constant.CommonServiceUnavailable)
+				return
+			}
+			if _, err := ca.Exists(ctx, constant.QuestionUsageQueue); err != nil {
+				helper.HandleErrCode(c, constant.CommonServiceUnavailable)
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"status": "ready", "message": "GoJxust API is ready", "http_only": cfg.HTTPOnly})
+			return
+		}
 		c.JSON(200, gin.H{
 			"status":  "ok",
 			"message": "GoJxust API is running",
@@ -286,9 +302,10 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			// 课程表（需认证）
 			courseTable := authorized.Group("/coursetable")
 			{
-				courseTable.GET("/", middleware.RequirePermission(rbacService, constant.PermissionCourseTableGet), courseTableHandler.GetCourseTable)               // 获取用户课程表
-				courseTable.GET("/search", middleware.RequirePermission(rbacService, constant.PermissionCourseTableClassSearch), courseTableHandler.SearchClasses)  // 搜索班级
-				courseTable.GET("/bind-count", middleware.RequirePermission(rbacService, constant.PermissionCourseTableGet), courseTableHandler.GetBindCount)       // 获取课表已绑定次数
+				courseTable.GET("/", middleware.RequirePermission(rbacService, constant.PermissionCourseTableGet), courseTableHandler.GetCourseTable)              // 获取用户课程表
+				courseTable.GET("/search", middleware.RequirePermission(rbacService, constant.PermissionCourseTableClassSearch), courseTableHandler.SearchClasses) // 搜索班级
+				courseTable.GET("/bind-count", middleware.RequirePermission(rbacService, constant.PermissionCourseTableGet), courseTableHandler.GetBindCount)      // 获取课表已绑定次数
+				courseTable.POST("/bind-limit/contact", middleware.RequirePermission(rbacService, constant.PermissionCourseTableClassUpdate), courseTableHandler.RecordBindLimitContact)
 				courseTable.PUT("/class", middleware.RequirePermission(rbacService, constant.PermissionCourseTableClassUpdate), courseTableHandler.UpdateUserClass) // 更新用户班级
 				courseTable.PUT("/", middleware.RequirePermission(rbacService, constant.PermissionCourseTableUpdate), courseTableHandler.EditCourseCell)            // 编辑个人课表的单个格子
 				courseTable.DELETE("/schedule", middleware.RequirePermission(rbacService, constant.PermissionCourseTableUpdate), courseTableHandler.ResetSchedule)  // 重置个人课表
@@ -477,11 +494,11 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			// 刷题（需认证）
 			questions := authorized.Group("/questions")
 			{
-				questions.GET("/projects", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.GetProjects)     // 获取项目列表
-				questions.GET("/list", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.GetQuestions)        // 获取题目ID列表
-				questions.GET("/:id", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.GetQuestionByID)      // 获取题目详情
-				questions.POST("/study", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.RecordStudy)       // 记录学习次数
-				questions.POST("/practice", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.SubmitPractice) // 记录做题次数
+				questions.GET("/projects", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.GetProjects) // 获取项目列表
+				questions.GET("/list", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.GetQuestions)    // 获取题目ID列表
+				questions.GET("/:id", middleware.RequirePermission(rbacService, constant.PermissionQuestion), questionHandler.GetQuestionByID)  // 获取题目详情
+				questions.POST("/study", middleware.RequirePermission(rbacService, constant.PermissionQuestion), middleware.IdempotencyForQueue(), questionHandler.RecordStudy)
+				questions.POST("/practice", middleware.RequirePermission(rbacService, constant.PermissionQuestion), middleware.IdempotencyForQueue(), questionHandler.SubmitPractice)
 			}
 
 			// 番茄钟（需认证）

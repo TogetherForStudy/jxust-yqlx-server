@@ -2,7 +2,8 @@ package bootstrap
 
 import (
 	"context"
-	"os"
+	"errors"
+	"net/http"
 	"os/signal"
 	"sync"
 	"syscall"
@@ -49,17 +50,23 @@ func New() *App {
 		logger.Fatalf("Failed to initialize Tencent CLS logger: %v", err)
 	}
 
+	app := &App{cfg: cfg, db: db, materials: services.NewMaterialService(db)}
+	// 发布期间的临时实例只接收 HTTP。队列仍写入共享 Redis，由主实例恢复消费。
+	if cfg.HTTPOnly {
+		cfg.InitRbac = false
+		InitRedisCache(cfg)
+		return app
+	}
+
 	if err := database.AutoMigrate(db); err != nil {
 		logger.Fatalf("Failed to migrate database: %v", err)
 	}
-
 	InitRedisCache(cfg)
 	InitProjectRedisDataAsync(db)
 
 	// 定时任务和 API 共享同一份榜单，热度重算后立即失效。
-	materials := services.NewMaterialService(db)
-	taskScheduler := scheduler.NewScheduler(db, materials)
-	if err := taskScheduler.Start(); err != nil {
+	app.scheduler = scheduler.NewScheduler(db, app.materials)
+	if err := app.scheduler.Start(); err != nil {
 		logger.Fatalf("Failed to start scheduler: %v", err)
 	}
 
@@ -68,14 +75,8 @@ func New() *App {
 	if err := workerManager.StartAll(workerCtx); err != nil {
 		logger.Fatalf("Failed to start workers: %v", err)
 	}
-	app := &App{
-		cfg:           cfg,
-		db:            db,
-		scheduler:     taskScheduler,
-		materials:     materials,
-		workerManager: workerManager,
-		workerCancel:  workerCancel,
-	}
+	app.workerManager = workerManager
+	app.workerCancel = workerCancel
 	app.statsWG.Go(func() { reportRuntimeStats(workerCtx, db, workerManager) })
 	return app
 }
@@ -93,30 +94,37 @@ func (a *App) Run() {
 		port = "8085"
 	}
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	server := &http.Server{Addr: ":" + port, Handler: r.Handler()}
+	quit, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	go func() {
 		logger.Infof("Server starting on port %s", port)
-		if err := r.Run(":" + port); err != nil {
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Fatalf("Failed to start server: %v", err)
 		}
 	}()
 
-	<-quit
+	<-quit.Done()
 	logger.Info("Server is shutting down...")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Warnf("HTTP shutdown: %v", err)
+	}
 	a.Shutdown()
 }
 
 // Shutdown 按依赖逆序优雅关闭所有组件。
 func (a *App) Shutdown() {
-	a.scheduler.Stop()
-
-	logger.Info("Stopping workers...")
-	a.workerCancel()
-	a.statsWG.Wait()
-	if err := a.workerManager.StopAll(10 * time.Second); err != nil {
-		logger.Warnf("Worker shutdown error: %v", err)
+	if a.scheduler != nil {
+		a.scheduler.Stop()
+		logger.Info("Stopping workers...")
+		a.workerCancel()
+		a.statsWG.Wait()
+		if err := a.workerManager.StopAll(10 * time.Second); err != nil {
+			logger.Warnf("Worker shutdown error: %v", err)
+		}
 	}
 
 	logger.Info("Server shutdown complete")

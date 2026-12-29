@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -92,29 +93,23 @@ func (s *ReviewService) GetReviews(ctx context.Context, page, size int, teacherN
 }
 
 // GetReviewsByTeacher 获取指定教师的评价
-func (s *ReviewService) GetReviewsByTeacher(ctx context.Context, teacherName string, page, size int) ([]models.TeacherReview, int64, error) {
-	var reviews []models.TeacherReview
-	var total int64
-
-	query := s.db.WithContext(ctx).Model(&models.TeacherReview{}).
-		Where("teacher_name = ? AND status = ?", teacherName, models.TeacherReviewStatusApproved)
-
-	// 获取总数
-	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, apperr.Wrap(constant.CommonInternal, err)
-	}
-
-	// 获取分页数据
+func (s *ReviewService) GetReviewsByTeacher(ctx context.Context, teacherName string, page, size int) (response.TeacherReviewPage, error) {
 	pagination := utils.GetPagination(page, size)
-	err := query.Order("created_at DESC").
-		Offset(pagination.Offset).
-		Limit(pagination.Size).
-		Find(&reviews).Error
+	result := response.TeacherReviewPage{Page: pagination.Page, Size: pagination.Size}
+	query := s.db.WithContext(ctx).Model(&models.TeacherReview{}).
+		Where("teacher_name = ? AND status = ?", teacherName, models.TeacherReviewStatusApproved).
+		Session(&gorm.Session{})
 
+	err := query.Select("COUNT(*), COUNT(CASE WHEN attitude = ? THEN 1 END)", models.AttitudeRecommend).
+		Row().Scan(&result.Total, &result.Recommended)
 	if err != nil {
-		return nil, 0, apperr.Wrap(constant.CommonInternal, err)
+		return result, apperr.Wrap(constant.CommonInternal, err)
 	}
-	return reviews, total, nil
+	err = query.Order("created_at DESC, id DESC").Offset(pagination.Offset).Limit(pagination.Size).Find(&result.Data).Error
+	if err != nil {
+		return result, apperr.Wrap(constant.CommonInternal, err)
+	}
+	return result, nil
 }
 
 // GetUserReviews 获取用户的评价记录

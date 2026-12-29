@@ -163,11 +163,11 @@ func (th *mcpToolHandlers) handleTeacherReview(ctx context.Context, req mcp.Call
 			return nil, fmt.Errorf("请提供教师姓名")
 		}
 		page, size := pageOrDefault(params.Page, params.Size, 10)
-		reviews, total, err := th.reviewService.GetReviewsByTeacher(ctx, params.TeacherName, page, size)
+		result, err := th.reviewService.GetReviewsByTeacher(ctx, params.TeacherName, page, size)
 		if err != nil {
 			return nil, fmt.Errorf("获取评价失败: %w", err)
 		}
-		return mcpJSON(map[string]any{"data": reviews, "total": total, "page": page, "size": size})
+		return mcpJSON(result)
 	case "mine":
 		if err := th.requirePermission(ctx, constant.PermissionReviewGetSelf); err != nil {
 			return nil, err
@@ -321,7 +321,7 @@ func (th *mcpToolHandlers) handleQueryFailRate(ctx context.Context, req mcp.Call
 	if size > services.FailRateMaxPageSize {
 		size = services.FailRateMaxPageSize
 	}
-	list, total, err := th.failRateService.Search(ctx, keyword, page, size)
+	list, total, err := th.failRateService.Search(ctx, keyword, "", page, size)
 	if err != nil {
 		return nil, fmt.Errorf("查询挂科率失败: %w", err)
 	}

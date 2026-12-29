@@ -216,6 +216,10 @@ func (s *CourseTableService) SearchClasses(ctx context.Context, keyword string, 
 	}, nil
 }
 
+func (s *CourseTableService) CanBindUnlimited(ctx context.Context) bool {
+	return utils.IsAdmin(ctx) || utils.HasPermission(ctx, constant.PermissionCourseTableClassUpdateAll)
+}
+
 // UpdateUserClass 更新用户班级（普通用户2次绑定限制）
 func (s *CourseTableService) UpdateUserClass(ctx context.Context, userID uint, classID string) (err error) {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -241,16 +245,13 @@ func (s *CourseTableService) UpdateUserClass(ctx context.Context, userID uint, c
 			hasRecord = true
 		}
 
-		// 检查是否有全量班级更新权限或是管理员，若无则执行绑定次数限制
-		isPrivileged := utils.IsAdmin(ctx) || utils.HasPermission(ctx, constant.PermissionCourseTableClassUpdateAll)
-
 		// 普通权限用户限制2次绑定（基于 bind_count）
-		if !isPrivileged {
+		if !s.CanBindUnlimited(ctx) {
 			bindCount := 0
 			if hasRecord {
 				bindCount = br.BindCount
 			}
-			if bindCount >= 2 {
+			if bindCount >= constant.CourseTableBindLimit {
 				if user.ClassID != classID {
 					s.recordCourseTableBindLimitTrigger(ctx, userID)
 				}

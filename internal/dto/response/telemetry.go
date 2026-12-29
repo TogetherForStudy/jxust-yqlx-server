@@ -101,10 +101,11 @@ type TelemetryImageErrors struct {
 
 // TelemetryClientErrorModals 用户实际看到的请求错误弹窗分布
 type TelemetryClientErrorModals struct {
-	Total       int64                 `json:"total"`
-	ByErrorType []TelemetryNamedCount `json:"by_error_type"`
-	TopRoutes   []TelemetryNamedCount `json:"top_routes"`
-	TopBizCodes []TelemetryNamedCount `json:"top_biz_codes"`
+	BindLimitCount int64                 `json:"bind_limit_count"`
+	Total          int64                 `json:"total"`
+	ByErrorType    []TelemetryNamedCount `json:"by_error_type"`
+	TopRoutes      []TelemetryNamedCount `json:"top_routes"`
+	TopBizCodes    []TelemetryNamedCount `json:"top_biz_codes"`
 }
 
 // TelemetryMCPToolStat MCP 工具调用遥测

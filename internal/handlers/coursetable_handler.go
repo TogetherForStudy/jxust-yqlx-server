@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers/helper"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -180,10 +181,10 @@ func (h *CourseTableHandler) EditCourseCell(c *gin.Context) {
 
 // GetBindCount 获取当前用户的课表绑定次数
 // @Summary 获取课表已绑定次数
-// @Description 返回当前用户更换班级的已使用次数
+// @Description 返回当前用户更换班级的已使用次数和不限次数权限
 // @Tags 课程表
 // @Produce json
-// @Success 200 {object} helper.Response{data=map[string]int}
+// @Success 200 {object} helper.Response{data=response.BindCountResponse}
 // @Failure 401 {object} helper.Response
 // @Router /api/v0/coursetable/bind-count [get]
 func (h *CourseTableHandler) GetBindCount(c *gin.Context) {
@@ -193,13 +194,31 @@ func (h *CourseTableHandler) GetBindCount(c *gin.Context) {
 		return
 	}
 
-	count, err := h.courseTableService.GetUserBindCount(c, userID)
+	count, err := h.courseTableService.GetUserBindCount(c.Request.Context(), userID)
 	if err != nil {
 		helper.HandleError(c, err)
 		return
 	}
 
-	helper.SuccessResponse(c, gin.H{"bind_count": count})
+	helper.SuccessResponse(c, response.BindCountResponse{
+		BindCount: count,
+		Unlimited: h.courseTableService.CanBindUnlimited(c),
+	})
+}
+
+func (h *CourseTableHandler) RecordBindLimitContact(c *gin.Context) {
+	userID := helper.GetUserID(c)
+	if userID == 0 {
+		helper.HandleErrCode(c, constant.AuthMissingUserContext)
+		return
+	}
+	if !h.courseTableService.CanBindUnlimited(c) {
+		if err := h.courseTableService.RecordBindLimitContact(c.Request.Context(), userID); err != nil {
+			helper.HandleError(c, err)
+			return
+		}
+	}
+	helper.SuccessResponse(c, nil)
 }
 
 // ResetSchedule 重置用户个人课表

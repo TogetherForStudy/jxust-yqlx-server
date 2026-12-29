@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"time"
@@ -80,6 +81,16 @@ func IdempotencyRequired(ca cache.Cache) gin.HandlerFunc {
 	}
 	return func(c *gin.Context) {
 		idempotencyMiddleware(c, ca, true)
+	}
+}
+
+// IdempotencyForQueue 仅提取固定长度的键，去重和入队在同一个 Redis 脚本中完成。
+func IdempotencyForQueue() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if key := c.GetHeader(constant.IdempotencyKey); key != "" {
+			c.Set(constant.IdempotencyKeyCtx, fmt.Sprintf("%x", sha256.Sum256([]byte(key))))
+		}
+		c.Next()
 	}
 }
 

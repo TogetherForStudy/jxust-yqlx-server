@@ -16,12 +16,20 @@ type HomeOverview struct {
 }
 
 type HomeNotification struct {
-	ID          uint      `json:"id"`
-	Title       string    `json:"title"`
-	IsPinned    bool      `json:"is_pinned"`
-	HasSchedule bool      `json:"has_schedule"`
-	PublishedAt time.Time `json:"published_at"`
-	ViewCount   uint      `json:"view_count"`
+	ID          uint          `json:"id"`
+	Title       string        `json:"title"`
+	IsPinned    bool          `json:"is_pinned"`
+	HasSchedule bool          `json:"has_schedule"`
+	Deadline    *HomeDeadline `json:"deadline,omitempty" gorm:"serializer:json"`
+	PublishedAt time.Time     `json:"published_at"`
+	ViewCount   uint          `json:"view_count"`
+}
+
+// HomeDeadline 仅用于只有一个时间段的通知。
+type HomeDeadline struct {
+	EndDate  string `json:"end_date"`
+	EndTime  string `json:"end_time"`
+	IsAllDay bool   `json:"is_all_day"`
 }
 
 type HomeTasks struct {

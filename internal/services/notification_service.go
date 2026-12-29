@@ -166,13 +166,15 @@ func (s *NotificationService) PublishNotificationAdmin(ctx context.Context, noti
 	return nil
 }
 
-// 首页只展示已发布的前六条，日程详情和分类在打开详情时读取。
+// 首页仅在时间段唯一时展示截止信息，日程详情和分类在打开详情时读取。
 func (s *NotificationService) homeNotifications(ctx context.Context) ([]response.HomeNotification, error) {
 	return s.home.get(ctx, constant.HomeNotificationTTL, func(ctx context.Context) ([]response.HomeNotification, error) {
 		rows := make([]response.HomeNotification, 0, constant.HomeNotificationLimit)
 		err := s.db.WithContext(ctx).Model(&models.Notification{}).
 			Select(`id, title, is_pinned, view_count, COALESCE(published_at, created_at) AS published_at,
-				COALESCE(JSON_LENGTH(schedule, '$.time_slots'), 0) > 0 AS has_schedule`).
+				COALESCE(JSON_LENGTH(schedule, '$.time_slots'), 0) > 0 AS has_schedule,
+				CASE WHEN JSON_LENGTH(schedule, '$.time_slots') = 1
+					THEN JSON_EXTRACT(schedule, '$.time_slots[0]') END AS deadline`).
 			Where("status = ?", models.NotificationStatusPublished).
 			Order("is_pinned DESC, pinned_at DESC, published_at DESC").
 			Limit(constant.HomeNotificationLimit).Find(&rows).Error

@@ -63,7 +63,7 @@ func (h *ReviewHandler) CreateReview(c *gin.Context) {
 // @Param teacher_name query string true "教师姓名"
 // @Param page query int false "页码" default(1)
 // @Param size query int false "每页数量" default(10)
-// @Success 200 {object} utils.PageResponse{data=[]models.TeacherReview}
+// @Success 200 {object} response.TeacherReviewPage
 // @Failure 400 {object} utils.Response
 // @Router /api/reviews/teacher [get]
 func (h *ReviewHandler) GetReviewsByTeacher(c *gin.Context) {
@@ -76,13 +76,13 @@ func (h *ReviewHandler) GetReviewsByTeacher(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
 
-	reviews, total, err := h.reviewService.GetReviewsByTeacher(c, teacherName, page, size)
+	result, err := h.reviewService.GetReviewsByTeacher(c.Request.Context(), teacherName, page, size)
 	if err != nil {
 		helper.HandleError(c, err)
 		return
 	}
 
-	helper.PageSuccessResponse(c, reviews, total, page, size)
+	helper.SuccessResponse(c, result)
 }
 
 // GetUserReviews 获取用户的评价记录

@@ -13,6 +13,7 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
+	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -117,6 +118,18 @@ func TestExpandClientEventZeroPIIAndValidation(t *testing.T) {
 	}
 	if _, exists := deltas[telemetryDeltaKey{Event: constant.TelemetryEventReviewSessionSummary, MetricKey: constant.TelemetryMetricSettingTotal, Dimension: "unknownKey"}]; exists {
 		t.Fatal("unknown setting key should be ignored")
+	}
+}
+
+func TestDownloadFailureReasonAllowlist(t *testing.T) {
+	for _, reason := range []string{"domain", "", "https://example.test/image?secret=value"} {
+		evt := request.TelemetryEventInput{Event: "image_load_error", Props: map[string]any{
+			"source": "local_signed", "stage": "download", "reason": reason,
+		}}
+		fields, ok := expandClientEvent(evt, map[telemetryDeltaKey]*telemetryDelta{}, nil)
+		if !ok || (reason == "domain" && fields["reason"] != reason) || (reason != "domain" && fields["reason"] != nil) {
+			t.Fatalf("unexpected download fields: %v", fields)
+		}
 	}
 }
 
@@ -318,6 +331,41 @@ func TestBuildTelemetryStatsResponse(t *testing.T) {
 	}
 }
 
+func TestTelemetryRetriesOnlyRolledBackDeadlocks(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		code         uint16
+		failures     int
+		wantAttempts int
+	}{
+		{"deadlock then success", 1213, 1, 2},
+		{"persistent deadlock", 1213, 4, 3},
+		{"connection lost", 2013, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newDryRunDB(t)
+			attempts := 0
+			err := db.Callback().Create().Before("gorm:create").Register("test:deadlock", func(tx *gorm.DB) {
+				attempts++
+				if attempts <= tc.failures {
+					tx.AddError(&mysql.MySQLError{Number: tc.code})
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := NewTelemetryService(db, nil)
+			deltas := map[telemetryDeltaKey]*telemetryDelta{
+				{Event: "theme_state", MetricKey: "theme", Dimension: "light"}: {Count: 1},
+			}
+			err = svc.flushDeltas(t.Context(), time.Now(), deltas)
+			if attempts != tc.wantAttempts || (err != nil) != (tc.failures >= tc.wantAttempts) {
+				t.Fatalf("attempts=%d, err=%v", attempts, err)
+			}
+		})
+	}
+}
+
 func TestFlushDeltasGeneratesDeterministicUpsertSQL(t *testing.T) {
 	db := newDryRunDB(t)
 	now := time.Date(2026, 12, 27, 12, 0, 0, 0, utils.GetChinaLocation())
@@ -352,6 +400,23 @@ func TestTelemetryRejectedSearchHasNoSideEffects(t *testing.T) {
 		if ok || len(deltas) != 2 {
 			t.Fatalf("rejected search changed the batch: %v", deltas)
 		}
+	}
+}
+
+func TestModalBindLimitOutsideTopCodes(t *testing.T) {
+	now := time.Now()
+	rows := []models.TelemetryDailyMetric{
+		{Event: "request_error_modal", MetricKey: "error_type", Dimension: "biz", Count: 100},
+		{Event: "request_error_modal", MetricKey: "biz_code", Dimension: "22005", Count: 1},
+	}
+	for i := range constant.TelemetryStatsTopRoutesLimit {
+		rows = append(rows, models.TelemetryDailyMetric{
+			Event: "request_error_modal", MetricKey: "biz_code", Dimension: strconv.Itoa(11000 + i), Count: 2,
+		})
+	}
+	stats := NewTelemetryService(nil, nil).buildTelemetryStatsResponse(t.Context(), 1, now, rows)
+	if stats.ClientErrorModals.BindLimitCount != 1 || stats.ClientErrorModals.Total != 100 {
+		t.Fatalf("unexpected modal totals: %+v", stats.ClientErrorModals)
 	}
 }
 

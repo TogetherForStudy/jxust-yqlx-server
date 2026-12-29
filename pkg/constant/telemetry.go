@@ -9,7 +9,9 @@ const (
 	TelemetryRateLimitWindow       = time.Minute
 	TelemetryProjectIDsTTL         = time.Minute
 	TelemetryMCPMaxConcurrent      = 2
-	TelemetryMCPWriteTimeout       = 2 * time.Second
+	TelemetryWriteTimeout          = 2 * time.Second
+	TelemetryDeadlockRetries       = 2
+	TelemetryRetryDelay            = 10 * time.Millisecond
 	TelemetryDefaultStatsDays      = 7
 	TelemetryMaxStatsDays          = 30
 	TelemetryStatsTopProjectsLimit = 10

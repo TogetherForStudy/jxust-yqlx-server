@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -23,6 +24,7 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -139,6 +141,9 @@ var (
 		"sign":     {},
 		"download": {},
 		"render":   {},
+	}
+	allowedDownloadReasons = map[string]struct{}{
+		"domain": {}, "timeout": {}, "cancelled": {}, "missing_file": {}, "http_status": {}, "other": {},
 	}
 	allowedImagePages = map[string]struct{}{
 		"calendar":      {},
@@ -268,7 +273,10 @@ func (s *TelemetryService) IngestEvents(ctx context.Context, req *request.Ingest
 	}
 
 	if accepted > 0 && s.db != nil {
-		if err := s.flushDeltas(ctx, s.nowChina(), deltas); err != nil {
+		// 已接收的事件可能来自小程序切后台时的最后一次上报，给落库独立的时间上限。
+		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), constant.TelemetryWriteTimeout)
+		defer cancel()
+		if err := s.flushDeltas(writeCtx, s.nowChina(), deltas); err != nil {
 			logger.WarnCtx(context.Background(), map[string]any{
 				"action":  "telemetry_rollup_failed",
 				"message": "failed to persist telemetry daily metrics",
@@ -320,7 +328,7 @@ func (s *TelemetryService) RecordMCPToolCall(toolName string, latencyMs int64, s
 	now := s.nowChina()
 	go func() {
 		defer func() { <-s.mcpSlots }()
-		ctx, cancel := context.WithTimeout(context.Background(), constant.TelemetryMCPWriteTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), constant.TelemetryWriteTimeout)
 		defer cancel()
 		if err := s.flushDeltas(ctx, now, deltas); err != nil {
 			logger.WarnCtx(context.Background(), map[string]any{
@@ -580,13 +588,19 @@ func expandClientEvent(evt request.TelemetryEventInput, deltas map[telemetryDelt
 		addDelta(deltas, evt.Event, constant.TelemetryMetricSource, source, 1, 0)
 		addDelta(deltas, evt.Event, constant.TelemetryMetricStage, stage, 1, 0)
 		addDelta(deltas, evt.Event, constant.TelemetryMetricPage, page, 1, 0)
-		return map[string]any{
+		fields := map[string]any{
 			"action": "client_telemetry",
 			"event":  evt.Event,
 			"source": source,
 			"stage":  stage,
 			"page":   page,
-		}, true
+		}
+		if stage == "download" {
+			if reason := getEnumProp(props, "reason", allowedDownloadReasons); reason != "" {
+				fields["reason"] = reason
+			}
+		}
+		return fields, true
 
 	case constant.TelemetryEventRequestErrorModal:
 		errType := getEnumProp(props, "error_type", allowedRequestErrorTypes)
@@ -653,7 +667,22 @@ func (s *TelemetryService) flushDeltas(ctx context.Context, now time.Time, delta
 	if len(deltas) == 0 || s.db == nil {
 		return nil
 	}
-	return upsertTelemetryDeltas(s.db.WithContext(ctx), now, deltas).Error
+	// 计数累加不可重复提交。仅重试 MySQL 明确回滚了整个事务的死锁。
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := upsertTelemetryDeltas(s.db.WithContext(ctx), now, deltas).Error
+		dbErr, ok := errors.AsType[*mysql.MySQLError](err)
+		if !ok || dbErr.Number != 1213 || attempt >= constant.TelemetryDeadlockRetries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(constant.TelemetryRetryDelay << attempt):
+		}
+	}
 }
 
 func upsertTelemetryDeltas(tx *gorm.DB, now time.Time, deltas map[telemetryDeltaKey]*telemetryDelta) *gorm.DB {
@@ -1115,10 +1144,12 @@ func (s *TelemetryService) buildTelemetryStatsResponse(
 			ByPage:   mapToNamedCounts(imagePageMap, 0),
 		},
 		ClientErrorModals: response.TelemetryClientErrorModals{
-			Total:       modalErrTotal,
-			ByErrorType: mapToNamedCounts(modalTypeMap, 0),
-			TopRoutes:   mapToNamedCounts(modalRouteMap, constant.TelemetryStatsTopRoutesLimit),
-			TopBizCodes: mapToNamedCounts(modalBizMap, constant.TelemetryStatsTopRoutesLimit),
+			// 直接读取全量业务码聚合，避免低频上限提示被 Top N 截断。
+			BindLimitCount: min(modalTypeMap["biz"], modalBizMap[strconv.Itoa(int(constant.CourseTableBindLimitReached))]),
+			Total:          modalErrTotal,
+			ByErrorType:    mapToNamedCounts(modalTypeMap, 0),
+			TopRoutes:      mapToNamedCounts(modalRouteMap, constant.TelemetryStatsTopRoutesLimit),
+			TopBizCodes:    mapToNamedCounts(modalBizMap, constant.TelemetryStatsTopRoutesLimit),
 		},
 		MCPTools: mcpTools,
 	}

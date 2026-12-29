@@ -13,10 +13,11 @@ type FailRateItem struct {
 
 // FailRateListResponse 搜索/Top 返回结构
 type FailRateListResponse struct {
-	List  []FailRateItem `json:"list"`
-	Total int64          `json:"total,omitempty"`
-	Page  int            `json:"page,omitempty"`
-	Size  int            `json:"size,omitempty"`
+	Semesters []string       `json:"semesters,omitempty"`
+	List      []FailRateItem `json:"list"`
+	Total     int64          `json:"total,omitempty"`
+	Page      int            `json:"page,omitempty"`
+	Size      int            `json:"size,omitempty"`
 }
 
 type AdminFailRateResponse struct {

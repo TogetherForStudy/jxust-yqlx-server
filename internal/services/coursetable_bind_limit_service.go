@@ -20,6 +20,18 @@ import (
 
 const bindLimitUserBatchSize = 500
 
+// RecordBindLimitContact 在选班前拦截时，仍让客服能查到主动申请重置的账号。
+func (s *CourseTableService) RecordBindLimitContact(ctx context.Context, userID uint) error {
+	count, err := s.GetUserBindCount(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if count >= constant.CourseTableBindLimit {
+		s.recordCourseTableBindLimitTrigger(ctx, userID)
+	}
+	return nil
+}
+
 func (s *CourseTableService) recordCourseTableBindLimitTrigger(ctx context.Context, userID uint) {
 	if s.cache == nil || userID == 0 {
 		return
@@ -111,7 +123,7 @@ func (s *CourseTableService) ListCourseTableBindLimitRecords(ctx context.Context
 			continue
 		}
 		bindCount := bindCounts[userID]
-		if bindCount < 2 {
+		if bindCount < constant.CourseTableBindLimit {
 			continue
 		}
 		if keyword != "" && !matchesCourseTableBindLimitKeyword(user, userID, keyword) {

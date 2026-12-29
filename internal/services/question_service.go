@@ -150,7 +150,7 @@ func (s *QuestionService) GetQuestions(ctx context.Context, userID uint, req *re
 	task := processors.QuestionTask{
 		Type: constant.TaskTypeUsage, UserID: userID, ProjectID: req.ProjectID, Time: time.Now(),
 	}
-	if err := enqueueQuestionUsage(ctx, req.ProjectID, &task); err != nil {
+	if err := enqueueQuestionUsage(ctx, req.ProjectID, &task, ""); err != nil {
 		return nil, err
 	}
 	if req.Random {
@@ -236,15 +236,15 @@ func (s *QuestionService) GetQuestionByID(ctx context.Context, userID, questionI
 	return &question, nil
 }
 
-func (s *QuestionService) RecordStudy(ctx context.Context, userID uint, req *request.RecordStudyRequest) error {
-	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypeStudy)
+func (s *QuestionService) RecordStudy(ctx context.Context, userID uint, req *request.RecordStudyRequest, idempotencyKey string) error {
+	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypeStudy, idempotencyKey)
 }
 
-func (s *QuestionService) SubmitPractice(ctx context.Context, userID uint, req *request.SubmitPracticeRequest) error {
-	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypePractice)
+func (s *QuestionService) SubmitPractice(ctx context.Context, userID uint, req *request.SubmitPracticeRequest, idempotencyKey string) error {
+	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypePractice, idempotencyKey)
 }
 
-func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID uint, action string) error {
+func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID uint, action, idempotencyKey string) error {
 	// 以服务端的归属为准，提交无需加载题干、选项和子题。
 	key := fmt.Sprintf(constant.QuestionProjectIDKey, questionID)
 	projectID, err := questionData(ctx, s, key, func() (uint, error) {
@@ -265,7 +265,7 @@ func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID
 	task := processors.QuestionTask{
 		Type: action, UserID: userID, QuestionID: questionID, Time: time.Now(),
 	}
-	return enqueueQuestionUsage(ctx, projectID, &task)
+	return enqueueQuestionUsage(ctx, projectID, &task, idempotencyKey)
 }
 
 // 本机只合并唤醒信号，任务始终由 Redis 保存，跨实例提交由轮询兜底。
@@ -275,8 +275,10 @@ func QuestionUsageReady() <-chan struct{} { return questionUsageReady }
 
 // 先入队再更新展示统计。统计键异常时任务已经受理，避免客户端重试造成重复计数。
 var pushQuestionUsage = redis.NewScript(`
+if KEYS[4] and redis.call('EXISTS', KEYS[4]) == 1 then return 2 end
 if redis.call('LLEN', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
 redis.call('LPUSH', KEYS[1], ARGV[2])
+if KEYS[4] then redis.call('SET', KEYS[4], '1', 'EX', ARGV[6]) end
 local count
 if ARGV[3] == 'usage' then
     count = redis.pcall('SADD', KEYS[2], ARGV[4])
@@ -288,7 +290,7 @@ if type(count) == 'table' or type(online) == 'table' then return -1 end
 return 1
 `)
 
-func enqueueQuestionUsage(ctx context.Context, projectID uint, task *processors.QuestionTask) error {
+func enqueueQuestionUsage(ctx context.Context, projectID uint, task *processors.QuestionTask, idempotencyKey string) error {
 	if cache.GlobalCache == nil {
 		return apperr.New(constant.CommonServiceUnavailable)
 	}
@@ -301,10 +303,16 @@ func enqueueQuestionUsage(ctx context.Context, projectID uint, task *processors.
 		countKey = fmt.Sprintf("project:users:%d", projectID)
 	}
 	keys := []string{constant.QuestionUsageQueue, countKey, fmt.Sprintf("online:project:%d", projectID)}
+	if idempotencyKey != "" {
+		keys = append(keys, fmt.Sprintf(constant.QuestionUsageDedupKey, task.UserID, task.Type, task.QuestionID, idempotencyKey))
+	}
 	status, err := cache.GlobalCache.RunScript(ctx, pushQuestionUsage, keys,
-		constant.QuestionQueueLimit, data, task.Type, task.UserID, task.Time.Unix()).Int()
+		constant.QuestionQueueLimit, data, task.Type, task.UserID, task.Time.Unix(), int(constant.IdempotencyExpiration/time.Second)).Int()
 	if err != nil {
 		return apperr.Wrap(constant.CommonServiceUnavailable, err)
+	}
+	if status == 2 {
+		return nil // 同一记录已经入队
 	}
 	if status == 0 {
 		return apperr.Wrap(constant.CommonServiceUnavailable, fmt.Errorf("刷题队列已达上限 %d", constant.QuestionQueueLimit))

@@ -2,6 +2,8 @@ package constant
 
 import "time"
 
+const CourseTableBindLimit = 2
+
 const (
 	CacheKeyConversationInfo            = "conversation:info:%d:%d"        // userID:conversationID basic metadata cache
 	CacheKeyAgentCheckpoint             = "agent:checkpoint:%s"            // checkpointID

@@ -16,6 +16,11 @@ type CourseTableResponse struct {
 	HasPersonalSchedule bool           `json:"has_personal_schedule"` // 是否有个人课表（用户编辑过课表）
 }
 
+type BindCountResponse struct {
+	BindCount int  `json:"bind_count"`
+	Unlimited bool `json:"unlimited"`
+}
+
 // ClassInfo 班级信息
 type ClassInfo struct {
 	ClassID  string `json:"class_id"` // 班级ID

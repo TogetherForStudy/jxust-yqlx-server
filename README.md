@@ -72,10 +72,19 @@ cp -n cmd/apiserver/.env.example .env
 | `make openapi` | 从生成器登记的接口与 Go DTO 更新规范 |
 | `make build-apiserver` | 使用 Sonic、`-trimpath` 和 `-ldflags="-w -s"` 交叉编译 Linux amd64 程序到 `bin/apiserver` |
 | `make docker-build` | 构建 `gojxust-app:nightly` 镜像 |
+| `./deployment/deploy.sh <SSH主机>` | 构建并发布到现有 1Panel 主机，由 OpenResty 在发布期间切换流量 |
 
 默认构建使用 `GOAMD64=v1` 和 Go 的 `-pgo=auto`，后者会查找 `cmd/apiserver/default.pgo`。目标 CPU 支持 v3 时，可用 `make build-apiserver GOAMD64=v3 PGO=temp/pgo/cpu.pprof` 试用本地采样文件。使用 `PGO=off` 构建对照版本。
 
 发布时配置 `GIN_MODE=release`、`IMAGE_SIGN_SECRET` 和允许的管理端来源。二进制从工作目录加载配置，容器运行时通过环境变量传入配置，并挂载 `IMAGE_DIR` 对应的持久目录。容器需要可访问 MySQL 与 Redis 的地址。
+
+### 1Panel 不停机发布
+
+[发布脚本](deployment/release.py)复用主容器的镜像、网络和 `/opt/gojxust` 工作目录，临时实例监听宿主机 `127.0.0.1:18089`。脚本为临时实例设置 `GOJXUST_HTTP_ONLY=true`，由主容器独占迁移、定时任务和刷题消费。主容器重启期间，刷题写入在 Redis 排队，恢复后继续处理。
+
+脚本通过 `/health?ready=true` 检查 MySQL 和 Redis，切换微信 API、聊天流和 MCP 的上游，等待旧 OpenResty 进程处理完已有连接。新版启动或鉴权检查失败时自动恢复原程序。首次发布用支持临时模式的新程序接流，后续用当前线上版本接流。涉及表结构调整时先扩展兼容字段，等旧代码退出后再清理废弃字段。回滚范围为程序和代理配置，数据库迁移单独管理。
+
+备份和 `release.log` 位于远端 `/opt/gojxust-backups/<发布目录>/`。若连接超过 5 分钟仍未排空，脚本会保留服务中的实例。确认主容器健康、原发布已退出且临时容器仍在运行后，在该次发布目录运行 `python3 release.py --finish` 恢复原代理配置并清理临时容器。
 
 面向 `main` 的相关 PR 在创建、重新打开或转为待评审时触发 [CI](.github/workflows/ci.yml)，执行 `go vet`、Go 测试和 Linux 构建。追加提交后可在 Actions 中手动运行 CI，手动运行还会构建 Docker 镜像并执行 MySQL、Redis 端到端测试。
 

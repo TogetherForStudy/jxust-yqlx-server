@@ -2031,6 +2031,18 @@
         },
         "type": "object"
       },
+      "response_BindCountResponse": {
+        "properties": {
+          "bind_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unlimited": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "response_CampusBuildings": {
         "properties": {
           "buildings": {
@@ -2347,6 +2359,12 @@
             "format": "int32",
             "type": "integer"
           },
+          "semesters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "size": {
             "format": "int32",
             "type": "integer"
@@ -2391,8 +2409,30 @@
         },
         "type": "object"
       },
+      "response_HomeDeadline": {
+        "properties": {
+          "end_date": {
+            "type": "string"
+          },
+          "end_time": {
+            "type": "string"
+          },
+          "is_all_day": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "response_HomeNotification": {
         "properties": {
+          "deadline": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/response_HomeDeadline"
+              }
+            ],
+            "nullable": true
+          },
           "has_schedule": {
             "type": "boolean"
           },
@@ -3738,8 +3778,39 @@
         },
         "type": "object"
       },
+      "response_TeacherReviewPage": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/models_TeacherReview"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recommended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "response_TelemetryClientErrorModals": {
         "properties": {
+          "bind_limit_count": {
+            "format": "int64",
+            "type": "integer"
+          },
           "by_error_type": {
             "items": {
               "$ref": "#/components/schemas/response_TelemetryNamedCount"
@@ -21980,16 +22051,7 @@
                       "type": "string"
                     },
                     "Result": {
-                      "properties": {
-                        "bind_count": {
-                          "format": "int32",
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "bind_count"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/response_BindCountResponse"
                     },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
@@ -22066,6 +22128,100 @@
           "CourseTable"
         ],
         "x-permission": "coursetable.get"
+      }
+    },
+    "/api/v0/coursetable/bind-limit/contact": {
+      "post": {
+        "operationId": "post_api_v0_coursetable_bind_limit_contact",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "登记达到绑定上限后联系客服的账号",
+        "tags": [
+          "CourseTable"
+        ],
+        "x-permission": "coursetable.class.update.own"
       }
     },
     "/api/v0/coursetable/class": {
@@ -22611,6 +22767,14 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "semester",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "in": "query",
@@ -23276,7 +23440,7 @@
             "$ref": "#/components/parameters/XRequestID"
           },
           {
-            "description": "逗号分隔的 notifications、tasks、countdowns、meal 子集，省略时返回全部。分组失败时查看 errors。",
+            "description": "逗号分隔的 notifications、tasks、countdowns、meal 子集，省略时返回全部。分组失败时查看 errors。仅单时段通知返回 deadline。",
             "in": "query",
             "name": "sections",
             "required": false,
@@ -26981,10 +27145,14 @@
     },
     "/api/v0/questions/practice": {
       "post": {
+        "description": "同一用户、题目和幂等键在 10 分钟内仅记录一次练习。",
         "operationId": "post_api_v0_questions_practice",
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -27051,6 +27219,16 @@
             "description": "错误响应"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -27186,10 +27364,14 @@
     },
     "/api/v0/questions/study": {
       "post": {
+        "description": "同一用户、题目和幂等键在 10 分钟内仅记录一次学习。",
         "operationId": "post_api_v0_questions_study",
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "$ref": "#/components/parameters/XIdempotencyKey"
           }
         ],
         "requestBody": {
@@ -27256,6 +27438,16 @@
             "description": "错误响应"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -27583,33 +27775,7 @@
                       "type": "string"
                     },
                     "Result": {
-                      "properties": {
-                        "data": {
-                          "items": {
-                            "$ref": "#/components/schemas/models_TeacherReview"
-                          },
-                          "type": "array"
-                        },
-                        "page": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "size": {
-                          "format": "int32",
-                          "type": "integer"
-                        },
-                        "total": {
-                          "format": "int64",
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "data",
-                        "total",
-                        "page",
-                        "size"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/response_TeacherReviewPage"
                     },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
@@ -30464,6 +30630,15 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "description": "传 true 检查 MySQL 和 Redis。成功时 status 为 ready，http_only 标识临时 HTTP 实例。",
+            "in": "query",
+            "name": "ready",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -30472,6 +30647,9 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "http_only": {
+                      "type": "boolean"
+                    },
                     "message": {
                       "type": "string"
                     },
@@ -30480,8 +30658,8 @@
                     }
                   },
                   "required": [
-                    "status",
-                    "message"
+                    "message",
+                    "status"
                   ],
                   "type": "object"
                 }
@@ -30500,6 +30678,16 @@
             "description": "错误响应"
           },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {

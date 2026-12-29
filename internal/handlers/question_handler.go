@@ -141,7 +141,7 @@ func (h *QuestionHandler) RecordStudy(c *gin.Context) {
 		return
 	}
 
-	if err := h.questionService.RecordStudy(c.Request.Context(), userID, &req); err != nil {
+	if err := h.questionService.RecordStudy(c.Request.Context(), userID, &req, c.GetString(constant.IdempotencyKeyCtx)); err != nil {
 		helper.HandleError(c, err)
 		return
 	}
@@ -173,7 +173,7 @@ func (h *QuestionHandler) SubmitPractice(c *gin.Context) {
 		return
 	}
 
-	if err := h.questionService.SubmitPractice(c.Request.Context(), userID, &req); err != nil {
+	if err := h.questionService.SubmitPractice(c.Request.Context(), userID, &req, c.GetString(constant.IdempotencyKeyCtx)); err != nil {
 		helper.HandleError(c, err)
 		return
 	}

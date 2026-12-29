@@ -59,13 +59,27 @@ func resolveFailRateSearchWindow(page, size int) (offset, limit, clampedPage, cl
 	return pagination.Offset, limit, pagination.Page, pagination.Size, false
 }
 
+// Semesters 返回关键词匹配的所有学期，不受分页窗口和已选学期限制。
+func (s *FailRateService) Semesters(ctx context.Context, keyword string) ([]string, error) {
+	var semesters []string
+	err := buildFailRateSearchQuery(s.db.WithContext(ctx), keyword).
+		Where("semester <> ''").Distinct("semester").Order("semester DESC").Pluck("semester", &semesters).Error
+	if err != nil {
+		return nil, apperr.Wrap(constant.FailRateQueryFailed, err)
+	}
+	return semesters, nil
+}
+
 // Search 按课程名关键词分页查询，默认按 failrate 降序，单次查询窗口最多暴露前 50 条
-func (s *FailRateService) Search(ctx context.Context, keyword string, page, size int) ([]models.FailRate, int64, error) {
+func (s *FailRateService) Search(ctx context.Context, keyword, semester string, page, size int) ([]models.FailRate, int64, error) {
 	var list []models.FailRate
 	var total int64
 
 	query := buildFailRateSearchQuery(s.db.WithContext(ctx), keyword)
 
+	if semester != "" {
+		query = query.Where("semester = ?", semester)
+	}
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, apperr.Wrap(constant.FailRateQueryFailed, err)
 	}

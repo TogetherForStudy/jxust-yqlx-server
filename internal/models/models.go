@@ -262,7 +262,7 @@ type PointsTransaction struct {
 	UserID      uint                  `json:"user_id" gorm:"not null;index:idx_user_created;index:idx_points_transactions_user_type_source_created,priority:1;comment:用户ID"`
 	Type        PointsTransactionType `json:"type" gorm:"type:tinyint;not null;index:idx_type_source;index:idx_points_transactions_user_type_source_created,priority:2;comment:类型：1=获得，2=消耗"`
 	Source      string                `json:"source" gorm:"type:varchar(50);not null;index:idx_type_source;index:idx_points_transactions_user_type_source_created,priority:3;comment:来源"`
-	Points      int                   `json:"points" gorm:"type:int;not null;comment:积分数量"`
+	Points      int                   `json:"points" gorm:"type:int;not null;index:idx_points_transactions_user_type_source_created,priority:5;comment:积分数量"`
 	Description string                `json:"description" gorm:"type:varchar(200);comment:描述"`
 	RelatedID   *uint                 `json:"related_id" gorm:"comment:关联ID(投稿ID/奖品ID等)"`
 	CreatedAt   time.Time             `json:"created_at" gorm:"type:datetime;index:idx_user_created;index:idx_points_transactions_user_type_source_created,priority:4;comment:创建时间"`

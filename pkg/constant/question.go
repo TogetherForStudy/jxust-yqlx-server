@@ -3,7 +3,8 @@ package constant
 import "time"
 
 const (
-	QuestionUsageQueue = "sync:question:usage"
+	QuestionUsageQueue    = "sync:question:usage"
+	QuestionUsageDedupKey = "sync:question:dedup:%d:%s:%d:%s"
 	// 数据库故障期间限制 Redis 队列占用，满时让客户端获知提交失败。
 	QuestionQueueLimit       = 100_000
 	QuestionSyncInterval     = 25 * time.Millisecond

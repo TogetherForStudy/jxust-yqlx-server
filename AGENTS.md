@@ -6,6 +6,7 @@
 - 按[开发指南](docs/development.md)启动 MySQL、Redis 和 `go run ./cmd/apiserver`。本地模板监听 8080，未设置 `SERVER_PORT` 时默认 8085。
 - 开发阶段运行 `make test`。涉及并发或缓存时运行 `go test -race ./...`。使用隔离的测试库执行 [E2E](scripts/e2e_test.py)。
 - `make build-apiserver` 构建 Linux amd64 的 `bin/apiserver`，`make docker-build` 构建镜像。
+- 发布到现有 1Panel 生产环境时，使用 `./deployment/deploy.sh <SSH主机>` 完成构建、备份、临时接流、主实例更新和上线核验。数据库变更须兼容切换期间运行的旧代码，参考 [发布说明](README.md#开发与发布)。
 
 ## 修改业务
 

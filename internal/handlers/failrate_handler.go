@@ -35,12 +35,21 @@ func (h *FailRateHandler) SearchFailRate(c *gin.Context) {
 		req.Size = services.FailRateMaxPageSize
 	}
 
-	list, total, err := h.service.Search(c, req.Keyword, req.Page, req.Size)
+	ctx := c.Request.Context()
+	list, total, err := h.service.Search(ctx, req.Keyword, req.Semester, req.Page, req.Size)
 	if err != nil {
 		helper.HandleError(c, err)
 		return
 	}
 
+	var semesters []string
+	if req.Page == 1 && req.Keyword != "" {
+		semesters, err = h.service.Semesters(ctx, req.Keyword)
+		if err != nil {
+			helper.HandleError(c, err)
+			return
+		}
+	}
 	items := make([]response.FailRateItem, 0, len(list))
 	for _, it := range list {
 		items = append(items, response.FailRateItem{
@@ -54,10 +63,11 @@ func (h *FailRateHandler) SearchFailRate(c *gin.Context) {
 
 	c.Set(constant.LogFieldResultCount, total)
 	helper.SuccessResponse(c, response.FailRateListResponse{
-		List:  items,
-		Total: total,
-		Page:  req.Page,
-		Size:  req.Size,
+		Semesters: semesters,
+		List:      items,
+		Total:     total,
+		Page:      req.Page,
+		Size:      req.Size,
 	})
 }
 
