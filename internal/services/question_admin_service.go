@@ -4,6 +4,7 @@ import (
 	"context"
 	stdjson "encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,7 +221,11 @@ func (s *QuestionService) ListAdminQuestions(ctx context.Context, req *request.A
 	}
 
 	pagination := utils.GetPagination(req.Page, req.PageSize)
-	if err := query.Order("sort ASC, id DESC").
+	findQuery := query
+	if !req.IncludeContent {
+		findQuery = findQuery.Omit("Content")
+	}
+	if err := findQuery.Order("sort ASC, id DESC").
 		Offset(pagination.Offset).
 		Limit(pagination.Size).
 		Find(&questions).Error; err != nil {
@@ -229,7 +234,7 @@ func (s *QuestionService) ListAdminQuestions(ctx context.Context, req *request.A
 
 	items := make([]response.AdminQuestionResponse, 0, len(questions))
 	for _, item := range questions {
-		items = append(items, toAdminQuestionResponse(item, false))
+		items = append(items, toAdminQuestionResponse(item, false, req.IncludeContent))
 	}
 	return items, total, nil
 }
@@ -239,11 +244,14 @@ func (s *QuestionService) GetAdminQuestionByID(ctx context.Context, id uint) (*r
 	if err != nil {
 		return nil, err
 	}
-	resp := toAdminQuestionResponse(*question, true)
+	resp := toAdminQuestionResponse(*question, true, true)
 	return &resp, nil
 }
 
 func (s *QuestionService) CreateAdminQuestion(ctx context.Context, req *request.AdminCreateQuestionRequest) (*response.AdminQuestionResponse, error) {
+	if req.Type == nil {
+		return nil, apperr.New(constant.CommonBadRequest)
+	}
 	if err := s.ensureProjectExists(ctx, req.ProjectID); err != nil {
 		return nil, err
 	}
@@ -252,7 +260,12 @@ func (s *QuestionService) CreateAdminQuestion(ctx context.Context, req *request.
 	if err != nil {
 		return nil, err
 	}
-	options, err := normalizeQuestionOptions(req.Type, req.Options, true)
+	questionType := models.QuestionType(*req.Type)
+	options, err := normalizeQuestionOptions(questionType, req.Options)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := normalizeQuestionAnswer(questionType, req.Answer)
 	if err != nil {
 		return nil, err
 	}
@@ -264,10 +277,10 @@ func (s *QuestionService) CreateAdminQuestion(ctx context.Context, req *request.
 	question := models.Question{
 		ProjectID: req.ProjectID,
 		ParentID:  parentID,
-		Type:      models.QuestionType(req.Type),
+		Type:      questionType,
 		Title:     strings.TrimSpace(req.Title),
 		Options:   options,
-		Answer:    strings.TrimSpace(req.Answer),
+		Answer:    answer,
 		Sort:      req.Sort,
 		IsActive:  isActive,
 	}
@@ -275,7 +288,8 @@ func (s *QuestionService) CreateAdminQuestion(ctx context.Context, req *request.
 		return nil, err
 	}
 
-	if err := s.db.WithContext(ctx).Create(&question).Error; err != nil {
+	// 发布时临时 HTTP 实例可能先于主实例的自动迁移接流。
+	if err := s.db.WithContext(ctx).Omit("Content").Create(&question).Error; err != nil {
 		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("创建题目失败: %w", err))
 	}
 	s.invalidateQuestions(ctx)
@@ -294,6 +308,7 @@ func (s *QuestionService) UpdateAdminQuestion(ctx context.Context, id uint, req 
 	}
 
 	nextQuestion := *current
+	optionsChanged := false
 	updates := map[string]any{}
 	if req.ProjectID != nil {
 		nextQuestion.ProjectID = *req.ProjectID
@@ -307,8 +322,15 @@ func (s *QuestionService) UpdateAdminQuestion(ctx context.Context, id uint, req 
 		nextQuestion.Title = strings.TrimSpace(*req.Title)
 		updates["title"] = nextQuestion.Title
 	}
-	if req.Answer != nil {
-		nextQuestion.Answer = strings.TrimSpace(*req.Answer)
+	if req.Answer != nil || nextQuestion.Type != current.Type {
+		answer := current.Answer
+		if req.Answer != nil {
+			answer = *req.Answer
+		}
+		nextQuestion.Answer, err = normalizeQuestionAnswer(nextQuestion.Type, answer)
+		if err != nil {
+			return nil, err
+		}
 		updates["answer"] = nextQuestion.Answer
 	}
 	if req.Sort != nil {
@@ -348,7 +370,7 @@ func (s *QuestionService) UpdateAdminQuestion(ctx context.Context, id uint, req 
 		}
 	}
 
-	if req.Options != nil || req.Type != nil {
+	if req.Options != nil || nextQuestion.Type != current.Type {
 		currentOptions, err := extractQuestionOptions(current.Options)
 		if err != nil {
 			return nil, err
@@ -357,14 +379,24 @@ func (s *QuestionService) UpdateAdminQuestion(ctx context.Context, id uint, req 
 		if req.Options != nil {
 			nextOptionsInput = *req.Options
 		}
-		options, err := normalizeQuestionOptions(int8(nextQuestion.Type), nextOptionsInput, true)
+		options, err := normalizeQuestionOptions(nextQuestion.Type, nextOptionsInput)
 		if err != nil {
 			return nil, err
 		}
 		nextQuestion.Options = options
 		updates["options"] = options
+		normalized, err := extractQuestionOptions(options)
+		if err != nil {
+			return nil, err
+		}
+		optionsChanged = !slices.Equal(currentOptions, normalized)
 	}
 
+	// 管理端可能整表提交。只在原文变化时废弃 CLI 生成的展示内容。
+	answerChanged := nextQuestion.Type == models.QuestionTypeEssay && nextQuestion.Answer != current.Answer
+	if len(current.Content) > 0 && (optionsChanged || nextQuestion.Title != current.Title || nextQuestion.Type != current.Type || answerChanged) {
+		updates["content"] = nil
+	}
 	if len(updates) == 0 {
 		err := apperr.New(constant.CommonBadRequest)
 		err.Message = "至少提供一个需要更新的字段"
@@ -517,33 +549,43 @@ func (s *QuestionService) initProjectRedisKeys(ctx context.Context, projectID ui
 	_ = cache.GlobalCache.Set(ctx, usageKey, "0", &noExpiration)
 }
 
-func normalizeQuestionOptions(questionType int8, options []string, strict bool) (datatypes.JSON, error) {
-	switch questionType {
-	case constant.QuestionTypeChoice:
-		trimmed := make([]string, 0, len(options))
-		for _, item := range options {
-			value := strings.TrimSpace(item)
-			if value != "" {
-				trimmed = append(trimmed, value)
-			}
-		}
-		if strict && len(trimmed) == 0 {
-			err := apperr.New(constant.CommonBadRequest)
-			err.Message = "选择题必须提供至少一个选项"
-			return nil, err
-		}
-		data, err := stdjson.Marshal(trimmed)
-		if err != nil {
-			return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("序列化题目选项失败: %w", err))
-		}
-		return datatypes.JSON(data), nil
-	case constant.QuestionTypeEssay:
-		return nil, nil
+func normalizeQuestionAnswer(questionType models.QuestionType, raw string) (string, error) {
+	answer := strings.TrimSpace(raw)
+	if questionType != models.QuestionTypeJudgment {
+		return answer, nil
+	}
+	switch strings.ToLower(answer) {
+	case "正确", "是", "对", "true", "yes", "t", "a":
+		return "正确", nil
+	case "错误", "否", "错", "false", "no", "f", "b":
+		return "错误", nil
 	default:
 		err := apperr.New(constant.CommonBadRequest)
-		err.Message = "不支持的题目类型"
+		err.Message = "判断题答案应为正确或错误"
+		return "", err
+	}
+}
+
+func normalizeQuestionOptions(questionType models.QuestionType, options []string) (datatypes.JSON, error) {
+	if !questionType.HasOptions() {
+		return nil, nil
+	}
+	trimmed := make([]string, 0, len(options))
+	for _, item := range options {
+		if value := strings.TrimSpace(item); value != "" {
+			trimmed = append(trimmed, value)
+		}
+	}
+	if len(trimmed) == 0 {
+		err := apperr.New(constant.CommonBadRequest)
+		err.Message = "选择题必须提供至少一个选项"
 		return nil, err
 	}
+	data, err := stdjson.Marshal(trimmed)
+	if err != nil {
+		return nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("序列化题目选项失败: %w", err))
+	}
+	return datatypes.JSON(data), nil
 }
 
 func extractQuestionOptions(raw datatypes.JSON) ([]string, error) {
@@ -569,19 +611,28 @@ func validateAdminQuestionModel(question *models.Question) error {
 		err.Message = "题目标题不能为空"
 		return err
 	}
-	if strings.TrimSpace(question.Answer) == "" {
+	if question.Type != models.QuestionTypeParent && strings.TrimSpace(question.Answer) == "" {
 		err := apperr.New(constant.CommonBadRequest)
 		err.Message = "题目答案不能为空"
 		return err
 	}
-	if question.Type != models.QuestionTypeChoice && question.Type != models.QuestionTypeEssay {
+	switch question.Type {
+	case models.QuestionTypeParent:
+		if question.ParentID != nil {
+			err := apperr.New(constant.CommonBadRequest)
+			err.Message = "父题不能是子题"
+			return err
+		}
+	case models.QuestionTypeChoice, models.QuestionTypeMultiple:
+		if len(question.Options) == 0 {
+			err := apperr.New(constant.CommonBadRequest)
+			err.Message = "选择题必须提供至少一个选项"
+			return err
+		}
+	case models.QuestionTypeEssay, models.QuestionTypeJudgment:
+	default:
 		err := apperr.New(constant.CommonBadRequest)
 		err.Message = "不支持的题目类型"
-		return err
-	}
-	if question.Type == models.QuestionTypeChoice && len(question.Options) == 0 {
-		err := apperr.New(constant.CommonBadRequest)
-		err.Message = "选择题必须提供至少一个选项"
 		return err
 	}
 	return nil
@@ -644,7 +695,7 @@ func toAdminQuestionProjectResponse(project models.QuestionProject, questionCoun
 	}
 }
 
-func toAdminQuestionResponse(question models.Question, includeSubQuestions bool) response.AdminQuestionResponse {
+func toAdminQuestionResponse(question models.Question, includeSubQuestions, includeContent bool) response.AdminQuestionResponse {
 	resp := response.AdminQuestionResponse{
 		ID:        question.ID,
 		ProjectID: question.ProjectID,
@@ -657,6 +708,9 @@ func toAdminQuestionResponse(question models.Question, includeSubQuestions bool)
 		CreatedAt: question.CreatedAt,
 		UpdatedAt: question.UpdatedAt,
 	}
+	if includeContent {
+		resp.Content = decodeQuestionContent(question.Content)
+	}
 
 	if options, err := extractQuestionOptions(question.Options); err == nil {
 		resp.Options = options
@@ -664,7 +718,7 @@ func toAdminQuestionResponse(question models.Question, includeSubQuestions bool)
 
 	if includeSubQuestions {
 		for _, item := range question.SubQuestions {
-			resp.SubQuestions = append(resp.SubQuestions, toAdminQuestionResponse(item, false))
+			resp.SubQuestions = append(resp.SubQuestions, toAdminQuestionResponse(item, false, includeContent))
 		}
 	}
 

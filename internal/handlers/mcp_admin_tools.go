@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/request"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 
@@ -602,22 +603,24 @@ func (th *mcpToolHandlers) handleAdminQuestions(ctx context.Context, req mcp.Cal
 		if err != nil {
 			return nil, fmt.Errorf("获取题目失败: %w", err)
 		}
+		stripAdminQuestionContent(item)
 		return mcpJSON(item)
 	case "create":
-		if params.ProjectID == 0 || params.Title == "" || params.Answer == "" {
-			return nil, fmt.Errorf("请提供项目ID、题干和答案")
+		if params.ProjectID == 0 || params.Title == "" {
+			return nil, fmt.Errorf("请提供项目ID和题干")
 		}
-		questionType := int8(1)
+		questionType := int8(constant.QuestionTypeChoice)
 		if params.Type != nil {
 			questionType = *params.Type
 		}
 		item, err := th.questionService.CreateAdminQuestion(ctx, &request.AdminCreateQuestionRequest{
-			ProjectID: params.ProjectID, ParentID: params.ParentID, Type: questionType,
+			ProjectID: params.ProjectID, ParentID: params.ParentID, Type: &questionType,
 			Title: params.Title, Options: params.Options, Answer: params.Answer, Sort: derefInt(params.Sort), IsActive: params.IsActive,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("创建题目失败: %w", err)
 		}
+		stripAdminQuestionContent(item)
 		return mcpJSON(item)
 	case "update":
 		if params.ID == 0 {
@@ -640,6 +643,7 @@ func (th *mcpToolHandlers) handleAdminQuestions(ctx context.Context, req mcp.Cal
 		if err != nil {
 			return nil, fmt.Errorf("更新题目失败: %w", err)
 		}
+		stripAdminQuestionContent(item)
 		return mcpJSON(item)
 	case "delete":
 		if params.ID == 0 {
@@ -651,6 +655,16 @@ func (th *mcpToolHandlers) handleAdminQuestions(ctx context.Context, req mcp.Cal
 		return mcpMessage("删除成功")
 	default:
 		return nil, fmt.Errorf("不支持的操作: %s", params.Action)
+	}
+}
+
+func stripAdminQuestionContent(item *response.AdminQuestionResponse) {
+	if item == nil {
+		return
+	}
+	item.Content = nil
+	for i := range item.SubQuestions {
+		stripAdminQuestionContent(&item.SubQuestions[i])
 	}
 }
 

@@ -729,6 +729,52 @@
         },
         "type": "object"
       },
+      "request_AdminCreateQuestionRequest": {
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "is_active": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parent_id": {
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sort": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
       "request_AdminLoginCredentialsRequest": {
         "properties": {
           "password": {
@@ -757,6 +803,52 @@
           "password",
           "phone"
         ],
+        "type": "object"
+      },
+      "request_AdminUpdateQuestionRequest": {
+        "properties": {
+          "answer": {
+            "nullable": true,
+            "type": "string"
+          },
+          "is_active": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "parent_id": {
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "sort": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "request_ApproveNotificationRequest": {
@@ -2041,6 +2133,72 @@
           },
           "tip": {
             "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "response_AdminQuestionResponse": {
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/response_QuestionContent"
+              }
+            ],
+            "nullable": true
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parent_id": {
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sort": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sub_questions": {
+            "items": {
+              "$ref": "#/components/schemas/response_AdminQuestionResponse"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "format": "int32",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -4065,6 +4223,131 @@
         },
         "type": "object"
       },
+      "response_QuestionBlock": {
+        "properties": {
+          "align": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "alt": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "indent": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "level": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/response_QuestionRun"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/response_QuestionRun"
+            },
+            "type": "array"
+          },
+          "src": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "width": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_QuestionContent": {
+        "properties": {
+          "answer": {
+            "items": {
+              "$ref": "#/components/schemas/response_QuestionBlock"
+            },
+            "type": "array"
+          },
+          "formulas": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/response_QuestionFormula"
+            },
+            "type": "object"
+          },
+          "options": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/response_QuestionBlock"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "title": {
+            "items": {
+              "$ref": "#/components/schemas/response_QuestionBlock"
+            },
+            "type": "array"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_QuestionFormula": {
+        "properties": {
+          "depth": {
+            "format": "double",
+            "type": "number"
+          },
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "svg": {
+            "type": "string"
+          },
+          "tex": {
+            "type": "string"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "response_QuestionListResponse": {
         "properties": {
           "question_ids": {
@@ -4130,6 +4413,14 @@
           "answer": {
             "type": "string"
           },
+          "content": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/response_QuestionContent"
+              }
+            ],
+            "nullable": true
+          },
           "id": {
             "format": "int64",
             "minimum": 0,
@@ -4176,6 +4467,24 @@
           "type": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_QuestionRun": {
+        "properties": {
+          "blank": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "math": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -5116,7 +5425,7 @@
     }
   },
   "info": {
-    "description": "接口清单由生成器维护，数据结构从 Go DTO 提取。默认 JSON 响应使用 `StatusCode/StatusMessage/RequestId/Result` 信封；`/health`、聊天 SSE、文件流、MCP 与 MinIO 代理属于例外。",
+    "description": "接口清单由生成器维护，数据结构从 Go DTO 提取。默认 JSON 响应使用 `StatusCode/StatusMessage/RequestId/Result` 信封。`/health`、聊天 SSE、文件流、MCP 与 MinIO 代理有各自的响应格式。API 和健康检查的 JSON 响应按 `Accept-Encoding` 协商 gzip。",
     "title": "GoJxust API",
     "version": "v0"
   },
@@ -13973,6 +14282,7 @@
     },
     "/api/v0/admin/questions": {
       "get": {
+        "description": "默认不返回预编译展示内容 content；传入 include_content=true 时附带版本 1 的富文本结构。",
         "operationId": "get_api_v0_admin_questions",
         "parameters": [
           {
@@ -14017,7 +14327,7 @@
             }
           },
           {
-            "description": "题目类型",
+            "description": "0 父题、1 选择题、2 简答题、3 判断题、4 多选题",
             "in": "query",
             "name": "type",
             "required": false,
@@ -14065,6 +14375,15 @@
             }
           },
           {
+            "description": "是否返回预编译富文本展示内容",
+            "in": "query",
+            "name": "include_content",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "页码",
             "in": "query",
             "name": "page",
@@ -14099,63 +14418,7 @@
                       "properties": {
                         "data": {
                           "items": {
-                            "properties": {
-                              "answer": {
-                                "type": "string"
-                              },
-                              "created_at": {
-                                "type": "string"
-                              },
-                              "id": {
-                                "format": "int64",
-                                "type": "integer"
-                              },
-                              "is_active": {
-                                "type": "boolean"
-                              },
-                              "options": {
-                                "items": {
-                                  "type": "string"
-                                },
-                                "type": "array"
-                              },
-                              "parent_id": {
-                                "format": "int64",
-                                "type": "integer"
-                              },
-                              "project_id": {
-                                "format": "int64",
-                                "type": "integer"
-                              },
-                              "sort": {
-                                "format": "int32",
-                                "type": "integer"
-                              },
-                              "title": {
-                                "type": "string"
-                              },
-                              "type": {
-                                "format": "int32",
-                                "type": "integer"
-                              },
-                              "updated_at": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "project_id",
-                              "parent_id",
-                              "type",
-                              "title",
-                              "options",
-                              "answer",
-                              "sort",
-                              "is_active",
-                              "created_at",
-                              "updated_at"
-                            ],
-                            "type": "object"
+                            "$ref": "#/components/schemas/response_AdminQuestionResponse"
                           },
                           "type": "array"
                         },
@@ -14257,6 +14520,7 @@
         "x-permission": "question.manage"
       },
       "post": {
+        "description": "type 必填，0 父题、1 选择题、2 简答题、3 判断题、4 多选题。父题可省略答案。选择题和多选题需提供选项，每个数组元素可含多行。判断题答案统一保存为正确或错误。",
         "operationId": "post_api_v0_admin_questions",
         "parameters": [
           {
@@ -14270,50 +14534,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "properties": {
-                  "answer": {
-                    "type": "string"
-                  },
-                  "is_active": {
-                    "type": "boolean"
-                  },
-                  "options": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "parent_id": {
-                    "format": "int64",
-                    "type": "integer"
-                  },
-                  "project_id": {
-                    "format": "int64",
-                    "type": "integer"
-                  },
-                  "sort": {
-                    "format": "int32",
-                    "type": "integer"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "format": "int32",
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "project_id",
-                  "parent_id",
-                  "type",
-                  "title",
-                  "options",
-                  "answer",
-                  "sort",
-                  "is_active"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/request_AdminCreateQuestionRequest"
               }
             }
           },
@@ -14329,7 +14550,9 @@
                       "description": "请求唯一标识",
                       "type": "string"
                     },
-                    "Result": {},
+                    "Result": {
+                      "$ref": "#/components/schemas/response_AdminQuestionResponse"
+                    },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
                       "example": 0,
@@ -15263,6 +15486,7 @@
         "x-permission": "question.manage"
       },
       "get": {
+        "description": "返回题目及子题详情，主、子题均可附带版本 1 的预编译展示内容 content。",
         "operationId": "get_api_v0_admin_questions_id",
         "parameters": [
           {
@@ -15289,7 +15513,9 @@
                       "description": "请求唯一标识",
                       "type": "string"
                     },
-                    "Result": {},
+                    "Result": {
+                      "$ref": "#/components/schemas/response_AdminQuestionResponse"
+                    },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
                       "example": 0,
@@ -15377,6 +15603,7 @@
         "x-permission": "question.manage"
       },
       "put": {
+        "description": "仅提交修改的字段。parent_id 传 0 可解除父题关联。修改题干、选项、题型或简答题答案会清除旧的预编译展示内容。",
         "operationId": "put_api_v0_admin_questions_id",
         "parameters": [
           {
@@ -15397,50 +15624,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "properties": {
-                  "answer": {
-                    "type": "string"
-                  },
-                  "is_active": {
-                    "type": "boolean"
-                  },
-                  "options": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "parent_id": {
-                    "format": "int64",
-                    "type": "integer"
-                  },
-                  "project_id": {
-                    "format": "int64",
-                    "type": "integer"
-                  },
-                  "sort": {
-                    "format": "int32",
-                    "type": "integer"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "format": "int32",
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "project_id",
-                  "parent_id",
-                  "type",
-                  "title",
-                  "options",
-                  "answer",
-                  "sort",
-                  "is_active"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/request_AdminUpdateQuestionRequest"
               }
             }
           },
@@ -15457,7 +15641,7 @@
                       "type": "string"
                     },
                     "Result": {
-                      "type": "string"
+                      "$ref": "#/components/schemas/response_AdminQuestionResponse"
                     },
                     "StatusCode": {
                       "description": "业务状态码，成功固定为 0",
@@ -28727,6 +28911,7 @@
     },
     "/api/v0/questions/{id}": {
       "get": {
+        "description": "主、子题均可带 content（版本 1）。title、answer、options 按字段回退原文，options 用从 0 开始的下标作键。块类型 paragraph、heading、math、table、figure、code、hr。runs 中 math 引用本题 formulas，尺寸单位 em，blank 是从 1 开始的小题编号。",
         "operationId": "get_api_v0_questions_id",
         "parameters": [
           {

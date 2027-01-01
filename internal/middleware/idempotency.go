@@ -244,12 +244,15 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 
 	// 请求处理完成后，仅缓存业务成功的响应
 	if c.Writer.Status() < 400 && responseBizCode(writer.body.Bytes()) == int(constant.SuccessCode) {
-		// 仅缓存成功的响应
+		// 缓存的是压缩前的 JSON。重试请求可使用不同的 Accept-Encoding。
+		headers := c.Writer.Header().Clone()
+		headers.Del("Content-Encoding")
+		headers.Del("Content-Length")
 		resp := IdempotencyResponse{
 			HTTPStatus: c.Writer.Status(),
 			BizCode:    responseBizCode(writer.body.Bytes()),
 			Body:       writer.body.String(),
-			Headers:    c.Writer.Header().Clone(),
+			Headers:    headers,
 		}
 
 		respJSON, err := json.Marshal(resp)

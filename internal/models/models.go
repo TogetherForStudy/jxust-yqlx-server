@@ -464,6 +464,7 @@ type Question struct {
 	Title     string         `json:"title" gorm:"type:text;not null;comment:题目标题"`
 	Options   datatypes.JSON `json:"options" gorm:"type:json;comment:选项（JSON数组，仅选择题使用）"`
 	Answer    string         `json:"answer" gorm:"type:text;not null;comment:答案"`
+	Content   datatypes.JSON `json:"-" gorm:"type:json;comment:题库 CLI 预编译的展示内容"`
 	Sort      int            `json:"sort" gorm:"type:int;default:0;index:idx_questions_project_active_parent_sort_id,priority:4;index:idx_questions_parent_active_sort_id,priority:3;comment:排序"`
 	IsActive  bool           `json:"is_active" gorm:"type:tinyint(1);default:1;index:idx_questions_project_active_parent_sort_id,priority:2;index:idx_questions_parent_active_sort_id,priority:2;comment:是否启用"`
 	CreatedAt time.Time      `json:"created_at" gorm:"type:datetime;comment:创建时间"`
@@ -479,9 +480,16 @@ type Question struct {
 type QuestionType int8
 
 const (
-	QuestionTypeChoice QuestionType = constant.QuestionTypeChoice // 选择题
-	QuestionTypeEssay  QuestionType = constant.QuestionTypeEssay  // 简答题
+	QuestionTypeParent   QuestionType = constant.QuestionTypeParent
+	QuestionTypeChoice   QuestionType = constant.QuestionTypeChoice
+	QuestionTypeEssay    QuestionType = constant.QuestionTypeEssay
+	QuestionTypeJudgment QuestionType = constant.QuestionTypeJudgment
+	QuestionTypeMultiple QuestionType = constant.QuestionTypeMultiple
 )
+
+func (t QuestionType) HasOptions() bool {
+	return t == QuestionTypeChoice || t == QuestionTypeMultiple
+}
 
 // UserProjectUsage 用户对项目的使用记录
 type UserProjectUsage struct {

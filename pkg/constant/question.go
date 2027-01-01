@@ -15,6 +15,7 @@ const (
 	QuestionCacheVersion     = "questions:version"
 	QuestionProjectsKey      = "questions:projects"
 	QuestionListKey          = "questions:list:%d"
-	QuestionDetailKey        = "questions:detail:%d"
+	QuestionDetailKey        = "questions:detail:v2:%d"
+	QuestionContentVersion   = 1
 	QuestionProjectIDKey     = "questions:project_id:%d"
 )

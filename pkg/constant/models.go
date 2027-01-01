@@ -85,6 +85,9 @@ const (
 
 // Question Type
 const (
-	QuestionTypeChoice = 1 // 选择题
-	QuestionTypeEssay  = 2 // 简答题
+	QuestionTypeParent   = 0 // 公共材料
+	QuestionTypeChoice   = 1 // 选择题，含多字母答案
+	QuestionTypeEssay    = 2 // 简答题
+	QuestionTypeJudgment = 3 // 判断题
+	QuestionTypeMultiple = 4 // 多选题
 )

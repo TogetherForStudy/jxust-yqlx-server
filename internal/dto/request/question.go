@@ -47,26 +47,27 @@ type AdminUpdateQuestionProjectRequest struct {
 }
 
 type AdminListQuestionsRequest struct {
-	ProjectID   uint   `form:"project_id" json:"project_id"`
-	Keyword     string `form:"keyword" json:"keyword"`
-	IsActive    *bool  `form:"is_active" json:"is_active"`
-	ParentID    *uint  `form:"parent_id" json:"parent_id"`
-	Type        *int8  `form:"type" json:"type"`
-	SortMin     *int   `form:"sort_min" json:"sort_min"`
-	SortMax     *int   `form:"sort_max" json:"sort_max"`
-	CreatedFrom string `form:"created_from" json:"created_from"`
-	CreatedTo   string `form:"created_to" json:"created_to"`
-	Page        int    `form:"page" json:"page"`
-	PageSize    int    `form:"page_size" json:"page_size" binding:"min=1,max=100"`
+	ProjectID      uint   `form:"project_id" json:"project_id"`
+	Keyword        string `form:"keyword" json:"keyword"`
+	IsActive       *bool  `form:"is_active" json:"is_active"`
+	ParentID       *uint  `form:"parent_id" json:"parent_id"`
+	Type           *int8  `form:"type" json:"type"`
+	SortMin        *int   `form:"sort_min" json:"sort_min"`
+	SortMax        *int   `form:"sort_max" json:"sort_max"`
+	CreatedFrom    string `form:"created_from" json:"created_from"`
+	CreatedTo      string `form:"created_to" json:"created_to"`
+	IncludeContent bool   `form:"include_content" json:"include_content"`
+	Page           int    `form:"page" json:"page"`
+	PageSize       int    `form:"page_size" json:"page_size" binding:"min=1,max=100"`
 }
 
 type AdminCreateQuestionRequest struct {
 	ProjectID uint     `json:"project_id" binding:"required"`
 	ParentID  *uint    `json:"parent_id"`
-	Type      int8     `json:"type" binding:"required"`
+	Type      *int8    `json:"type" binding:"required"`
 	Title     string   `json:"title" binding:"required"`
 	Options   []string `json:"options"`
-	Answer    string   `json:"answer" binding:"required"`
+	Answer    string   `json:"answer"`
 	Sort      int      `json:"sort"`
 	IsActive  *bool    `json:"is_active"`
 }

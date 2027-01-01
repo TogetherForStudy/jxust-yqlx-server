@@ -42,6 +42,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	r.Use(middleware.RequestID())
 	r.Use(middleware.CORS(cfg))
 	r.Use(middleware.Logger(cfg.WechatAppID))
+	r.Use(middleware.ResponseCompression())
 	r.Use(middleware.RecoveryJSON())
 	r.Use(middleware.MCPHostGuard(cfg))
 

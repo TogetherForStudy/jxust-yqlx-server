@@ -160,6 +160,17 @@ func (s *QuestionService) GetQuestions(ctx context.Context, userID uint, req *re
 	return &response.QuestionListResponse{QuestionIDs: ids}, nil
 }
 
+func decodeQuestionContent(raw []byte) *response.QuestionContent {
+	if len(raw) == 0 {
+		return nil
+	}
+	var content response.QuestionContent
+	if json.Unmarshal(raw, &content) != nil || content.Version != constant.QuestionContentVersion {
+		return nil
+	}
+	return &content
+}
+
 // 静态部分只在缓存未命中时构造。
 func toQuestionResponse(question *models.Question) response.QuestionResponse {
 	resp := response.QuestionResponse{
@@ -169,11 +180,12 @@ func toQuestionResponse(question *models.Question) response.QuestionResponse {
 		Type:      int8(question.Type),
 		Title:     question.Title,
 		Answer:    question.Answer,
+		Content:   decodeQuestionContent(question.Content),
 		Sort:      question.Sort,
 	}
 
 	// 解析选项
-	if question.Type == models.QuestionTypeChoice && question.Options != nil {
+	if question.Type.HasOptions() && question.Options != nil {
 		var options []string
 		err := json.Unmarshal(question.Options, &options)
 		if err != nil {
@@ -197,7 +209,10 @@ func (s *QuestionService) GetQuestionByID(ctx context.Context, userID, questionI
 	key := fmt.Sprintf(constant.QuestionDetailKey, questionID)
 	question, err := questionData(ctx, s, key, func() (response.QuestionResponse, error) {
 		var q models.Question
-		err := s.db.WithContext(ctx).Preload("SubQuestions", "is_active = ?", true).First(&q, questionID).Error
+		// 材料中的填空编号按子题顺序引用，详情和缓存需要稳定的排序。
+		err := s.db.WithContext(ctx).Preload("SubQuestions", func(tx *gorm.DB) *gorm.DB {
+			return tx.Where("is_active = ?", true).Order("sort ASC, id ASC")
+		}).First(&q, questionID).Error
 		if err == gorm.ErrRecordNotFound {
 			return response.QuestionResponse{}, apperr.New(constant.QuestionNotFound)
 		}
