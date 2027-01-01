@@ -15,6 +15,8 @@
 
 ## 浏览器管理端
 
+`POST /api/v0/admin/auth/login` 与 `POST /api/v0/admin/auth/browser/login` 共享 Redis 限流。每个来源 IP 每分钟最多 30 次请求，账号在 10 分钟窗口内连续失败 5 次后冷却 10 分钟。登录成功清除账号此前的失败记录。限流响应为 HTTP 429、业务码 `11026`，`Retry-After` 给出等待秒数。异常样本可检索 `auth_admin_login_limited`，原因区分 IP 与账号。
+
 在 `ADMIN_ORIGINS` 配置允许的完整来源。管理网页对 `/api/v0/admin/auth/browser/` 下的 `login`、`refresh`、`logout` 发起 POST，启用 Cookie，带上 `X-Requested-With: XMLHttpRequest`。浏览器提供 `Origin`，退出时另带当前 Bearer 凭据。
 
 登录提交 `phone` 和 `password`，访问凭据存入内存。服务通过 `jxust_admin_refresh` 这个 HttpOnly Cookie 保存续签凭据，作用路径为 `/api/v0/admin/auth/browser`。HTTPS 来源下启用 Secure、SameSite=None 和 Partitioned。管理端通过跨标签页协调串行续签。

@@ -16,12 +16,13 @@ import (
 	"github.com/bytedance/sonic"
 )
 
-func init() {
+// Warmup precompiles codecs for the HTTP service.
+func Warmup() {
 	if sonic.APIKind != sonic.UseSonicJSON {
 		logger.Warn("Sonic is using encoding/json compatibility mode")
 		return
 	}
-	logger.Infoln("Init Just-In-Time Compilation for Sonic")
+	logger.Debug("Init Just-In-Time Compilation for Sonic")
 	_ = sonic.Pretouch(reflect.TypeOf(&request.WechatLoginRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.AdminLoginRequest{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&request.AdminLoginCredentialsRequest{}))
@@ -59,5 +60,5 @@ func init() {
 	_ = sonic.Pretouch(reflect.TypeOf(&response.WechatLoginResponse{}))
 	_ = sonic.Pretouch(reflect.TypeOf(&response.WechatSession{}))
 
-	logger.Info("Just-In-Time Compilation for Sonic complete")
+	logger.Debug("Just-In-Time Compilation for Sonic complete")
 }

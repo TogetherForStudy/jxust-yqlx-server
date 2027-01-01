@@ -72,6 +72,7 @@ func (h *QuestionHandler) GetQuestions(c *gin.Context) {
 		return
 	}
 
+	c.Set("log_project_id", req.ProjectID)
 	result, err := h.questionService.GetQuestions(c.Request.Context(), userID, &req)
 	if err != nil {
 		helper.HandleError(c, err)
@@ -108,12 +109,14 @@ func (h *QuestionHandler) GetQuestionByID(c *gin.Context) {
 		return
 	}
 
+	c.Set("log_question_id", req.ID)
 	question, err := h.questionService.GetQuestionByID(c.Request.Context(), userID, req.ID)
 	if err != nil {
 		helper.HandleError(c, err)
 		return
 	}
 
+	c.Set("log_project_id", question.ProjectID)
 	helper.SuccessResponse(c, question)
 }
 
@@ -141,7 +144,10 @@ func (h *QuestionHandler) RecordStudy(c *gin.Context) {
 		return
 	}
 
-	if err := h.questionService.RecordStudy(c.Request.Context(), userID, &req, c.GetString(constant.IdempotencyKeyCtx)); err != nil {
+	c.Set("log_question_id", req.QuestionID)
+	projectID, err := h.questionService.RecordStudy(c.Request.Context(), userID, &req, c.GetString(constant.IdempotencyKeyCtx))
+	c.Set("log_project_id", projectID)
+	if err != nil {
 		helper.HandleError(c, err)
 		return
 	}
@@ -173,7 +179,10 @@ func (h *QuestionHandler) SubmitPractice(c *gin.Context) {
 		return
 	}
 
-	if err := h.questionService.SubmitPractice(c.Request.Context(), userID, &req, c.GetString(constant.IdempotencyKeyCtx)); err != nil {
+	c.Set("log_question_id", req.QuestionID)
+	projectID, err := h.questionService.SubmitPractice(c.Request.Context(), userID, &req, c.GetString(constant.IdempotencyKeyCtx))
+	c.Set("log_project_id", projectID)
+	if err != nil {
 		helper.HandleError(c, err)
 		return
 	}

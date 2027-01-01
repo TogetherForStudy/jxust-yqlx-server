@@ -161,6 +161,83 @@
         },
         "type": "object"
       },
+      "metrics_Issue": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "time": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "trace": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "metrics_Operation": {
+        "properties": {
+          "code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "latency_us": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "question_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "time_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "models_CourseTable": {
         "properties": {
           "class_id": {
@@ -1218,6 +1295,35 @@
         ],
         "type": "object"
       },
+      "request_LogTrail": {
+        "properties": {
+          "end": {
+            "type": "string"
+          },
+          "page": {
+            "format": "int32",
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "start": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "end",
+          "page",
+          "start",
+          "user_id"
+        ],
+        "type": "object"
+      },
       "request_MaterialDescUpdateRequest": {
         "properties": {
           "description": {
@@ -1850,6 +1956,12 @@
           "access_token_expires_at": {
             "format": "int64",
             "type": "integer"
+          },
+          "can_view_logs": {
+            "type": "boolean"
+          },
+          "can_view_trails": {
+            "type": "boolean"
           },
           "token": {
             "type": "string"
@@ -2589,6 +2701,540 @@
           "dropped": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_LogHTTP": {
+        "properties": {
+          "average_ms": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "business_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "client_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "p95_ms": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "p99_ms": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slow": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_LogIssues": {
+        "properties": {
+          "damaged": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/metrics_Issue"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "response_LogOverview": {
+        "properties": {
+          "archive_budget": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "archive_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "daily": {
+            "items": {
+              "properties": {
+                "accuracy": {
+                  "format": "double",
+                  "nullable": true,
+                  "type": "number"
+                },
+                "active": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "answers": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "average_ms": {
+                  "format": "double",
+                  "nullable": true,
+                  "type": "number"
+                },
+                "business_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "bytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "client_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "correct": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "day": {
+                  "type": "string"
+                },
+                "mcp": {
+                  "$ref": "#/components/schemas/response_LogHTTP"
+                },
+                "mini_program": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/response_LogTraffic"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "minutes": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "omitted": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "p95_ms": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "p99_ms": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "peak_at": {
+                  "type": "string"
+                },
+                "peak_qps": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "practice": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "requests": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "reviewers": {
+                  "format": "int32",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "server_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "signups": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "site": {
+                  "$ref": "#/components/schemas/response_LogTraffic"
+                },
+                "slow": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "study": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "damaged": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "hourly": {
+            "items": {
+              "properties": {
+                "average_ms": {
+                  "format": "double",
+                  "nullable": true,
+                  "type": "number"
+                },
+                "business_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "bytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "client_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "hour": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "mcp": {
+                  "$ref": "#/components/schemas/response_LogHTTP"
+                },
+                "mini_program": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/response_LogTraffic"
+                    }
+                  ],
+                  "nullable": true
+                },
+                "minutes": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "omitted": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "p95_ms": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "p99_ms": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "peak_at": {
+                  "type": "string"
+                },
+                "peak_qps": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "practice": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "requests": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "reviewers": {
+                  "format": "int32",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "server_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "site": {
+                  "$ref": "#/components/schemas/response_LogTraffic"
+                },
+                "slow": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "study": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "journal_errors": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "missing_minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "omitted_operations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recovered": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "routes": {
+            "items": {
+              "properties": {
+                "average_ms": {
+                  "format": "double",
+                  "nullable": true,
+                  "type": "number"
+                },
+                "business_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "bytes": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "client_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "p95_ms": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "p99_ms": {
+                  "format": "int64",
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "requests": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "server_errors": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "slow": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/response_LogSummary"
+          }
+        },
+        "type": "object"
+      },
+      "response_LogSummary": {
+        "properties": {
+          "accuracy": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "active": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "answers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "average_ms": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "business_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "client_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "correct": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mcp": {
+            "$ref": "#/components/schemas/response_LogHTTP"
+          },
+          "mini_program": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/response_LogTraffic"
+              }
+            ],
+            "nullable": true
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "omitted": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "p95_ms": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "p99_ms": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "peak_at": {
+            "type": "string"
+          },
+          "peak_qps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "practice": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reviewers": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "server_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "signups": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "site": {
+            "$ref": "#/components/schemas/response_LogTraffic"
+          },
+          "slow": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "study": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_LogTraffic": {
+        "properties": {
+          "average_ms": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "business_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "client_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "p95_ms": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "p99_ms": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "peak_at": {
+            "type": "string"
+          },
+          "peak_qps": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "server_errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "slow": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "response_LogTrail": {
+        "properties": {
+          "damaged": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/metrics_Operation"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -4553,7 +5199,7 @@
     },
     "/api/v0/admin/auth/browser/login": {
       "post": {
-        "description": "通过 HttpOnly Cookie 写入续签凭据。",
+        "description": "通过 HttpOnly Cookie 写入续签凭据。与管理登录共用 IP 和账号频率限制，HTTP 429 时 Retry-After 为剩余等待秒数。",
         "operationId": "post_api_v0_admin_auth_browser_login",
         "parameters": [
           {
@@ -4646,6 +5292,16 @@
             "description": "错误响应"
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4943,6 +5599,7 @@
     },
     "/api/v0/admin/auth/login": {
       "post": {
+        "description": "两个管理登录入口共用 IP 和账号频率限制。HTTP 429 时 Retry-After 为剩余等待秒数。",
         "operationId": "post_api_v0_admin_auth_login",
         "parameters": [
           {
@@ -5016,7 +5673,27 @@
             },
             "description": "错误响应"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
           "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -16843,6 +17520,574 @@
           "AdminStats"
         ],
         "x-permission": "statistic.manage"
+      }
+    },
+    "/api/v0/admin/stats/logs": {
+      "get": {
+        "description": "按北京时间选择起止日期，含首尾，最多 366 天。查询单日时同时提供分时统计。site 为含 MCP 的全站 HTTP 指标，mini_program 为按微信来源识别的小程序指标，无来源归档时为 null。各自按 minutes 计算均值，peak_qps 为逐秒峰值。原有顶层 HTTP 指标单列 MCP 协议流量至 mcp，顶层 peak_qps 为全站峰值。missing_minutes 为已过时段中缺少归档的分钟数，damaged 为跳过的受损段数。archive_bytes 和 archive_budget 为全部归档的用量和预算，单位为字节。",
+        "operationId": "get_api_v0_admin_stats_logs",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_LogOverview"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "查看日志趋势和接口统计",
+        "tags": [
+          "AdminStats"
+        ],
+        "x-permission": "statistic.manage"
+      }
+    },
+    "/api/v0/admin/stats/logs/download": {
+      "get": {
+        "description": "按北京时间起止日期导出，最多 366 天。summary 含总览、每日和分时三张 CSV，full 含全部十张。",
+        "operationId": "get_api_v0_admin_stats_logs_download",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "summary",
+                "full"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "二进制流响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "下载日志报表 ZIP",
+        "tags": [
+          "AdminStats"
+        ],
+        "x-permission": "statistic.manage"
+      }
+    },
+    "/api/v0/admin/stats/logs/issues": {
+      "get": {
+        "description": "按北京时间起止日期查询，最多 366 天。按时间倒序分页，可按类型及接口、状态码、原因、请求 ID 或代码位置筛选。mcp_slow 单独检索 MCP 耗时样本，auth_admin_login_limited 检索登录限流告警。",
+        "operationId": "get_api_v0_admin_stats_logs_issues",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "enum": [
+                "slow_request",
+                "http_error_response",
+                "panic_recovered",
+                "mcp_slow",
+                "auth_admin_login_limited"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_LogIssues"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "检索异常和慢请求样本",
+        "tags": [
+          "AdminStats"
+        ],
+        "x-permission": "statistic.manage"
+      }
+    },
+    "/api/v0/admin/stats/logs/trail": {
+      "post": {
+        "description": "同时要求后台统计管理与用户管理权限。按系统用户 ID 和北京时间起止日期检索已归档操作，最长保留 30 天，时间倒序，每页 30 条。",
+        "operationId": "post_api_v0_admin_stats_logs_trail",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XRequestID"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/request_LogTrail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "请求唯一标识",
+                      "type": "string"
+                    },
+                    "Result": {
+                      "$ref": "#/components/schemas/response_LogTrail"
+                    },
+                    "StatusCode": {
+                      "description": "业务状态码，成功固定为 0",
+                      "example": 0,
+                      "format": "int32",
+                      "type": "integer"
+                    },
+                    "StatusMessage": {
+                      "description": "业务状态说明",
+                      "example": "Success",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "StatusCode",
+                    "StatusMessage",
+                    "RequestId",
+                    "Result"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "成功响应"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "错误响应"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "查询指定用户的服务端操作轨迹",
+        "tags": [
+          "AdminStats"
+        ],
+        "x-permission": "statistic.manage,user.manage"
       }
     },
     "/api/v0/admin/stats/meals": {
@@ -30632,7 +31877,7 @@
             "$ref": "#/components/parameters/XRequestID"
           },
           {
-            "description": "传 true 检查 MySQL 和 Redis。成功时 status 为 ready，http_only 标识临时 HTTP 实例。",
+            "description": "传 true 检查 MySQL 和 Redis。成功时 status 为 ready，http_only 标识临时 HTTP 实例，mcp_drain 标识支持切流后排空 MCP 监听连接。",
             "in": "query",
             "name": "ready",
             "required": false,
@@ -30648,6 +31893,9 @@
                 "schema": {
                   "properties": {
                     "http_only": {
+                      "type": "boolean"
+                    },
+                    "mcp_drain": {
                       "type": "boolean"
                     },
                     "message": {

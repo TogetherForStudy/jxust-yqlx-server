@@ -27,6 +27,8 @@ curl -N "$BASE_URL/api/v0/chat/conversation" \
 
 ## 外部 MCP 客户端
 
+MCP 的 GET 监听流每 20 秒发送一次协议 `ping`。反向代理按[站点配置](../deployment/mcp.ntrun.com.conf)关闭缓冲，读取超时为 300 秒。发布切流结束后，脚本向支持 `mcp_drain` 的旧进程发送 `SIGUSR1`，让监听流结束并由客户端重连。在途 POST 继续处理。
+
 1. 用户需要 `mcp.token` 权限。签发及访问 MCP 服务时还会检查 `feature.mcp`，配置见[功能白名单](authentication.md)。
 2. 在业务站点调用 `POST /api/v0/mcp/tokens`。保存返回的 `token` 与 `mcp_url`，完整凭据仅签发时显示。签发新凭据会替换旧凭据。
 3. 在支持 Streamable HTTP 的客户端配置返回的 URL，使用 `Authorization: Bearer <mcp_token>`。配置 `MCP_HOST` 后，`/api/mcp` 仅在对应主机生效。工具执行时分别检查业务权限。

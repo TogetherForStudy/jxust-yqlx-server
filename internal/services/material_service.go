@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -215,6 +216,10 @@ func (s *MaterialService) SearchMaterials(ctx context.Context, req *request.Mate
 
 // GetTopMaterials 获取TOP热门资料
 func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopMaterialsRequest) ([]response.MaterialListResponse, error) {
+	return s.topMaterials(ctx, req, 0)
+}
+
+func (s *MaterialService) topMaterials(ctx context.Context, req *request.TopMaterialsRequest, ahead time.Duration) ([]response.MaterialListResponse, error) {
 	ranking := &s.totalTop
 	ttl := constant.MaterialTotalTopTTL
 	column := "material_desc_stats.total_hotness"
@@ -223,7 +228,7 @@ func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopM
 		ttl = constant.MaterialWeekTopTTL
 		column = "material_desc_stats.period_hotness"
 	}
-	return cachedMaterialList(ctx, ranking, req.Limit, ttl, func(ctx context.Context, limit int) ([]response.MaterialListResponse, error) {
+	return materialSnapshot(ctx, ranking, req.Limit, ttl, ahead, func(ctx context.Context, limit int) ([]response.MaterialListResponse, error) {
 		var rows []response.MaterialListResponse
 		if err := s.materialPublicQuery(ctx, nil).
 			Where(column+" >= ?", 1).
@@ -237,13 +242,27 @@ func (s *MaterialService) GetTopMaterials(ctx context.Context, req *request.TopM
 
 // 每种列表只缓存前 50 条。不同 limit 复用同一份快照，MCP 的大请求仍按原数目查询。
 func cachedMaterialList[T any](ctx context.Context, ranking *readSnapshot[T], limit int, ttl time.Duration, load func(context.Context, int) ([]T, error)) ([]T, error) {
+	return materialSnapshot(ctx, ranking, limit, ttl, 0, load)
+}
+
+func materialSnapshot[T any](ctx context.Context, ranking *readSnapshot[T], limit int, ttl, ahead time.Duration, load func(context.Context, int) ([]T, error)) ([]T, error) {
 	if limit <= 0 || limit > constant.MaterialCacheRowLimit {
 		return load(ctx, limit)
 	}
-	rows, err := ranking.get(ctx, ttl, func(ctx context.Context) ([]T, error) {
+	rows, err := ranking.refresh(ctx, ttl, ahead, func(ctx context.Context) ([]T, error) {
 		return load(ctx, constant.MaterialCacheRowLimit)
 	})
 	return slices.Clone(rows[:min(limit, len(rows))]), err
+}
+
+// WarmMaterialLists 只预热固定的三个公共榜单。依次回源，避免同时做多次全表聚合。
+func (s *MaterialService) WarmMaterialLists(ctx context.Context) error {
+	const limit = constant.MaterialCacheRowLimit
+	const ahead = constant.MaterialRefreshAhead
+	_, words := materialSnapshot(ctx, &s.hotWords, limit, constant.MaterialHotWordsTTL, ahead, s.loadHotWords)
+	_, total := s.topMaterials(ctx, &request.TopMaterialsRequest{Limit: limit}, ahead)
+	_, week := s.topMaterials(ctx, &request.TopMaterialsRequest{Limit: limit, Type: 7}, ahead)
+	return errors.Join(words, total, week)
 }
 
 func (s *MaterialService) clearMaterialLists() {

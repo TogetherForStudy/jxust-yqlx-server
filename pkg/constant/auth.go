@@ -28,6 +28,14 @@ const (
 
 	AdminBrowserAuthPath = "/api/v0/admin/auth/browser"
 	AdminRefreshCookie   = "jxust_admin_refresh"
+
+	AdminLoginIPLimit      = 30
+	AdminLoginIPWindow     = time.Minute
+	AdminLoginFailureLimit = 5
+	AdminLoginCooldown     = 10 * time.Minute
+	AdminLoginBodyLimit    = 16 << 10
+	AdminLoginIPKey        = "auth:login:ip:"
+	AdminLoginAccountKey   = "auth:login:account:"
 )
 
 const (
@@ -44,5 +52,6 @@ const (
 	DefaultAccessTokenTTL  = 2 * time.Hour
 	DefaultRefreshTokenTTL = 30 * 24 * time.Hour
 
-	MCPProtocolPath = "/api/mcp"
+	MCPProtocolPath      = "/api/mcp"
+	MCPHeartbeatInterval = 20 * time.Second
 )

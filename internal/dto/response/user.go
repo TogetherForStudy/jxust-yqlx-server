@@ -8,6 +8,8 @@ import (
 
 // WechatLoginResponse 微信登录响应
 type WechatLoginResponse struct {
+	CanViewLogs           bool                `json:"-"`
+	CanViewTrails         bool                `json:"-"`
 	Token                 string              `json:"token"` // access token
 	RefreshToken          string              `json:"refresh_token"`
 	RefreshTokenExpiresAt int64               `json:"-"`
@@ -17,6 +19,8 @@ type WechatLoginResponse struct {
 
 // AdminBrowserLoginResponse 浏览器续签凭据仅由 HttpOnly Cookie 传递。
 type AdminBrowserLoginResponse struct {
+	CanViewLogs          bool                `json:"can_view_logs"`
+	CanViewTrails        bool                `json:"can_view_trails"`
 	Token                string              `json:"token"`
 	AccessTokenExpiresAt int64               `json:"access_token_expires_at"`
 	UserInfo             UserProfileResponse `json:"user_info"`

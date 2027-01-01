@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/metrics"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -91,7 +92,7 @@ func (p *QuestionTaskProcessor) ProcessTask(ctx context.Context, task worker.Tas
 	if err := saveUsage(p.db.WithContext(ctx), []*QuestionTask{qt}); err != nil {
 		return err
 	}
-	logUsage(ctx, qt)
+	metrics.Default.Usage(qt.Type, qt.UserID, qt.QuestionID, qt.ProjectID)
 	return nil
 }
 
@@ -102,7 +103,7 @@ func (p *QuestionTaskProcessor) ProcessBatch(ctx context.Context, batch *worker.
 		if err := json.UnmarshalString(raw, &task); err != nil || !task.valid() {
 			// 单条损坏的旧消息不能阻塞后续整条队列。
 			logger.ErrorCtx(ctx, map[string]any{
-				"action": "unmarshal_task_failed", "task_data": raw, "batch_id": batch.ID,
+				"action": "unmarshal_task_failed", "batch_id": batch.ID,
 			})
 			continue
 		}
@@ -139,7 +140,7 @@ func (p *QuestionTaskProcessor) ProcessBatch(ctx context.Context, batch *worker.
 		return err
 	}
 	for _, task := range tasks {
-		logUsage(ctx, task)
+		metrics.Default.Usage(task.Type, task.UserID, task.QuestionID, task.ProjectID)
 	}
 	return nil
 }
@@ -213,18 +214,4 @@ func saveUsage(tx *gorm.DB, tasks []*QuestionTask) error {
 // GREATEST 遇到任一 NULL 时返回 NULL，例如仅学习过的题首次练习。
 func latestTime(column string) clause.Expr {
 	return gorm.Expr(fmt.Sprintf("COALESCE(GREATEST(%[1]s, VALUES(%[1]s)), %[1]s, VALUES(%[1]s))", column))
-}
-
-// 保留现有日志分析依赖的逐题事件，省去重复的 task_processed_successfully 日志。
-func logUsage(ctx context.Context, task *QuestionTask) {
-	fields := map[string]any{
-		"action":  "synced_" + task.Type + "_to_db",
-		"user_id": task.UserID,
-	}
-	if task.Type == constant.TaskTypeUsage {
-		fields["project_id"] = task.ProjectID
-	} else {
-		fields["question_id"] = task.QuestionID
-	}
-	logger.InfoCtx(ctx, fields)
 }

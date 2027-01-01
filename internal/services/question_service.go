@@ -236,15 +236,15 @@ func (s *QuestionService) GetQuestionByID(ctx context.Context, userID, questionI
 	return &question, nil
 }
 
-func (s *QuestionService) RecordStudy(ctx context.Context, userID uint, req *request.RecordStudyRequest, idempotencyKey string) error {
+func (s *QuestionService) RecordStudy(ctx context.Context, userID uint, req *request.RecordStudyRequest, idempotencyKey string) (uint, error) {
 	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypeStudy, idempotencyKey)
 }
 
-func (s *QuestionService) SubmitPractice(ctx context.Context, userID uint, req *request.SubmitPracticeRequest, idempotencyKey string) error {
+func (s *QuestionService) SubmitPractice(ctx context.Context, userID uint, req *request.SubmitPracticeRequest, idempotencyKey string) (uint, error) {
 	return s.recordQuestion(ctx, userID, req.QuestionID, constant.TaskTypePractice, idempotencyKey)
 }
 
-func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID uint, action, idempotencyKey string) error {
+func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID uint, action, idempotencyKey string) (uint, error) {
 	// 以服务端的归属为准，提交无需加载题干、选项和子题。
 	key := fmt.Sprintf(constant.QuestionProjectIDKey, questionID)
 	projectID, err := questionData(ctx, s, key, func() (uint, error) {
@@ -259,13 +259,13 @@ func (s *QuestionService) recordQuestion(ctx context.Context, userID, questionID
 		return q.ProjectID, nil
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	task := processors.QuestionTask{
 		Type: action, UserID: userID, QuestionID: questionID, Time: time.Now(),
 	}
-	return enqueueQuestionUsage(ctx, projectID, &task, idempotencyKey)
+	return projectID, enqueueQuestionUsage(ctx, projectID, &task, idempotencyKey)
 }
 
 // 本机只合并唤醒信号，任务始终由 Redis 保存，跨实例提交由轮询兜底。

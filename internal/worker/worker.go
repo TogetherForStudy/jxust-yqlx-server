@@ -162,13 +162,6 @@ func (w *Worker) processQueue() {
 		// Batch limit: stop after processing BatchSize tasks, leave the rest
 		// for the next poll cycle (load leveling)
 		if w.config.BatchSize > 0 && processed >= w.config.BatchSize {
-			remaining, _ := w.queue.Length(w.ctx, w.config.QueueKey)
-			logger.InfoCtx(w.ctx, map[string]any{
-				"action":      "batch_limit_reached",
-				"worker_name": w.config.WorkerName,
-				"batch_size":  w.config.BatchSize,
-				"remaining":   remaining,
-			})
 			break
 		}
 
@@ -186,7 +179,6 @@ func (w *Worker) processQueue() {
 				"action":      "unmarshal_task_failed",
 				"worker_name": w.config.WorkerName,
 				"error":       err.Error(),
-				"task_data":   taskData,
 			})
 			continue
 		}
@@ -195,7 +187,7 @@ func (w *Worker) processQueue() {
 		if err := w.processor.ProcessTask(w.ctx, task); err != nil {
 			w.handleTaskError(task, taskData, err)
 		} else {
-			logger.InfoCtx(w.ctx, map[string]any{
+			logger.DebugCtx(w.ctx, map[string]any{
 				"action":      "task_processed_successfully",
 				"worker_name": w.config.WorkerName,
 				"task_type":   task.GetType(),
@@ -279,7 +271,6 @@ func (w *Worker) handleTaskError(task Task, taskData string, err error) {
 			"task_type":   task.GetType(),
 			"retry_count": retryCount,
 			"error":       err.Error(),
-			"task_data":   taskData,
 		})
 	}
 }

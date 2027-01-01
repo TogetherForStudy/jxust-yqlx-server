@@ -642,7 +642,7 @@ func (s *ChatService) loadMCPTools(ctx context.Context, userID, conversationID u
 		allTools = append(allTools, tools...)
 	}
 
-	logger.InfoCtx(ctx, map[string]any{
+	logger.DebugCtx(ctx, map[string]any{
 		"action":          "stream_chat_loaded_mcp_tools",
 		"user_id":         userID,
 		"conversation_id": conversationID,
@@ -778,7 +778,7 @@ func (p *streamEventProcessor) process(iter *adk.AsyncIterator[*adk.AgentEvent])
 			if data, err := json.Marshal(interruptEvent); err == nil {
 				p.outputChan <- "data: " + string(data) + "\n\n"
 			}
-			logger.InfoCtx(p.ctx, map[string]any{
+			logger.DebugCtx(p.ctx, map[string]any{
 				"action":          "agent_interrupted",
 				"user_id":         p.userID,
 				"conversation_id": p.conversationID,
@@ -873,7 +873,7 @@ func (p *streamEventProcessor) process(iter *adk.AsyncIterator[*adk.AgentEvent])
 		turnMessages = appendAgentMessage(turnMessages, msg)
 	}
 
-	logger.InfoCtx(p.ctx, map[string]any{
+	logger.DebugCtx(p.ctx, map[string]any{
 		"action":          "agent_stream_finished",
 		"user_id":         p.userID,
 		"conversation_id": p.conversationID,
@@ -1122,7 +1122,7 @@ func (s *ChatService) StreamChat(ctx context.Context, userID, conversationID uin
 			return nil, nil, apperr.Wrap(constant.CommonInternal, fmt.Errorf("failed to resume agent: %w", err))
 		}
 		startEventType = "resume_start"
-		logger.InfoCtx(ctx, map[string]any{
+		logger.DebugCtx(ctx, map[string]any{
 			"action":          "stream_chat_resuming",
 			"user_id":         userID,
 			"conversation_id": conversationID,

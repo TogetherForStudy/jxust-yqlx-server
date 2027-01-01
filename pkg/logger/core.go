@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"sync"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/config"
@@ -15,37 +14,32 @@ import (
 	gUtils "gorm.io/gorm/utils"
 )
 
-var zlog *zap.SugaredLogger
-var once sync.Once
-
 const (
 	ColorRed   = "\033[31m"
 	ColorReset = "\033[0m"
 	JsonMode   = "JSON"
 )
 
-var logFormat string
-var runningLevel string
+var runtimeCfg = config.NewRuntime()
+var logFormat = runtimeCfg.LogFormat
+var zlog = NewLogger().WithOptions(zap.AddCallerSkip(1))
 
 func L() *zap.SugaredLogger {
 	return zlog
 }
-func init() {
-	once.Do(func() {
-		runtimeCfg := config.NewRuntime()
-		logFormat = runtimeCfg.LogFormat
-		runningLevel = runtimeCfg.Level()
-		zlog = NewLogger()
-		zlog = zlog.WithOptions(zap.AddCallerSkip(1))
-	})
+
+func DebugEnabled() bool { return zlog.Level() == zap.DebugLevel }
+
+func ShutdownLogger() {
+	_ = zlog.Sync()
 }
 
 func NewLogger() *zap.SugaredLogger {
 	atom := zap.NewAtomicLevel()
-	switch runningLevel {
+	switch runtimeCfg.Level() {
 	case "debug":
 		atom.SetLevel(zap.DebugLevel)
-	case "warning":
+	case "warn", "warning":
 		atom.SetLevel(zap.WarnLevel)
 	case "error":
 		atom.SetLevel(zap.ErrorLevel)
@@ -56,14 +50,20 @@ func NewLogger() *zap.SugaredLogger {
 	}
 
 	var cfg zap.Config
-	if logFormat == JsonMode {
-		cfg = zap.NewProductionConfig() // JSON format
+	if logFormat == JsonMode || runtimeCfg.IsRelease() && logFormat == "" {
+		cfg = zap.NewProductionConfig()
+		cfg.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
+		cfg.Sampling = nil
+		if atom.Level() != zap.DebugLevel {
+			cfg.Sampling = &zap.SamplingConfig{Initial: 5, Thereafter: 100}
+		}
 	} else {
 		cfg = zap.NewDevelopmentConfig()                                 // Plain text format
 		cfg.EncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder // Color output for better readability in terminal
 		cfg.EncoderConfig.EncodeCaller = zapcore.ShortCallerEncoder
 		cfg.EncoderConfig.EncodeTime = zapcore.TimeEncoderOfLayout(time.DateTime)
 	}
+	cfg.DisableStacktrace = true
 	cfg.Level = atom
 	logger := zap.Must(cfg.Build())
 	sugaredLogger := logger.Sugar()

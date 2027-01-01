@@ -61,7 +61,7 @@ func MCPAuthMiddleware(cfg *config.Config, tokens *services.MCPTokenService, ca 
 
 		tokenString := helper.GetAuthorizationToken(c)
 		if tokenString == "" {
-			logAuthRejected(c, "missing_authorization", 0, "")
+			c.Set("auth_rejection", "missing_authorization")
 			helper.HandleErrCode(c, constant.AuthInvalidAuthorizationHeader)
 			c.Abort()
 			return
@@ -69,7 +69,7 @@ func MCPAuthMiddleware(cfg *config.Config, tokens *services.MCPTokenService, ca 
 
 		// 仅支持标准的 sk- 风格 API Key（基于 SHA256 哈希校验）
 		if !strings.HasPrefix(tokenString, "sk-") {
-			logAuthRejected(c, "invalid_token_format", 0, "")
+			c.Set("auth_rejection", "invalid_token_format")
 			helper.HandleErrCode(c, constant.MCPTokenInvalid)
 			c.Abort()
 			return
@@ -77,7 +77,7 @@ func MCPAuthMiddleware(cfg *config.Config, tokens *services.MCPTokenService, ca 
 
 		record, err := tokens.VerifyAndLookup(c.Request.Context(), tokenString)
 		if err != nil {
-			logAuthRejected(c, "invalid_mcp_api_key", 0, "")
+			c.Set("auth_rejection", "invalid_mcp_api_key")
 			helper.HandleErrCode(c, constant.MCPTokenInvalid)
 			c.Abort()
 			return
@@ -94,7 +94,7 @@ func MCPAuthMiddleware(cfg *config.Config, tokens *services.MCPTokenService, ca 
 				return
 			}
 			if blocked {
-				logAuthRejected(c, "blocked_user", userID, tokenID)
+				c.Set("auth_rejection", "blocked_user")
 				helper.HandleErrCode(c, constant.AuthAccountBlocked)
 				c.Abort()
 				return

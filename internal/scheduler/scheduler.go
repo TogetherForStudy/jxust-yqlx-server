@@ -7,6 +7,7 @@ import (
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 	"github.com/robfig/cron/v3"
 	"gorm.io/gorm"
@@ -39,6 +40,15 @@ func NewScheduler(db *gorm.DB, materials *services.MaterialService) *Scheduler {
 
 // Start 启动定时任务调度器
 func (s *Scheduler) Start() error {
+	warm := func() {
+		ctx := context.Background()
+		if err := s.materialService.WarmMaterialLists(ctx); err != nil {
+			logger.WarnCtx(ctx, map[string]any{"action": "material_warm_failed", "error": err.Error()})
+		}
+	}
+	s.cron.Schedule(cron.Every(constant.MaterialWarmInterval), cron.FuncJob(warm))
+	warm()
+
 	// 添加每天凌晨2点执行热度计算的任务
 	// cron表达式: "0 2 * * *" 表示每天凌晨2点0分执行
 	_, err := s.cron.AddFunc("0 2 * * *", func() {
@@ -54,6 +64,7 @@ func (s *Scheduler) Start() error {
 				"error":  err.Error(),
 			})
 		} else {
+			warm()
 			logger.DebugCtx(ctx, map[string]any{
 				"task":   "material_hotness_calculation",
 				"status": "success",

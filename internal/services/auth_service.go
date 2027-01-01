@@ -205,9 +205,16 @@ func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, rec
 		return nil, err
 	}
 
-	roleTags, err := s.userRoleTags(ctx, user.ID)
-	if err != nil {
-		return nil, err
+	var roleTags []string
+	var canViewLogs, canViewTrails bool
+	if s.rbac != nil {
+		snapshot, err := s.rbac.GetUserPermissionSnapshot(ctx, user.ID)
+		if err != nil {
+			return nil, apperr.Wrap(constant.CommonInternal, err)
+		}
+		roleTags = snapshot.RoleTags
+		canViewLogs = snapshot.HasPermission(constant.PermissionStatisticManage)
+		canViewTrails = canViewLogs && snapshot.HasPermission(constant.PermissionUserManage)
 	}
 	role := legacyRole(roleTags)
 	if user.Role != role {
@@ -247,7 +254,7 @@ func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, rec
 		return nil, err
 	}
 
-	logger.InfoCtx(ctx, map[string]any{
+	logger.DebugCtx(ctx, map[string]any{
 		"action":      action,
 		"message":     "issued session credentials",
 		"user_id":     user.ID,
@@ -257,6 +264,8 @@ func (s *AuthService) issueTokenPair(ctx context.Context, user *models.User, rec
 	})
 
 	return &response.WechatLoginResponse{
+		CanViewLogs:           canViewLogs,
+		CanViewTrails:         canViewTrails,
 		Token:                 accessToken,
 		RefreshToken:          refreshToken,
 		RefreshTokenExpiresAt: sessionExpiry,

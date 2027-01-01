@@ -96,6 +96,52 @@ func requireAuthError(t *testing.T, err error, want constant.ResCode) {
 	}
 }
 
+func TestAdminLoginReservations(t *testing.T) {
+	s, client := sessionTestService(t)
+	ctx := t.Context()
+	ip, phone := utils.NewSessionID(), utils.NewSessionID()
+	defer client.Del(ctx, constant.AdminLoginIPKey+tokenDigest(ip), constant.AdminLoginIPKey+tokenDigest(ip+"2"),
+		constant.AdminLoginAccountKey+tokenDigest(strings.ToLower(phone)))
+	reserve := func(from, account string) *AdminLoginAttempt {
+		t.Helper()
+		a, err := s.BeginAdminLogin(ctx, from, account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	first := reserve(ip, phone)
+	second := reserve(ip, phone)
+	third := reserve(ip, phone)
+	first.Finish(ctx, nil)
+	second.Finish(ctx, apperr.New(constant.AuthAdminLoginFailed))
+	third.Finish(ctx, apperr.New(constant.CommonInternal))
+	if n := client.LLen(ctx, first.key).Val(); n != 1 {
+		t.Fatalf("expected only the later failure, got %d", n)
+	}
+	for i := 1; i < constant.AdminLoginFailureLimit; i++ {
+		if a := reserve(ip, phone); a.RetryAfter > 0 {
+			t.Fatal("account blocked early")
+		}
+	}
+	if a := reserve(ip+"2", " "+phone+" "); a.LimitedBy != "account" || a.RetryAfter < 1 {
+		t.Fatal("missing shared account cooldown")
+	}
+	client.Expire(ctx, first.key, 5*time.Second)
+	if a := reserve(ip, phone); a.RetryAfter > 5 || a.RetryAfter < 1 {
+		t.Fatal("rejected request changed cooldown")
+	}
+	// 无效请求只有 IP 配额，账号冷却不影响 IP 计数。
+	for i := 1; i < constant.AdminLoginIPLimit; i++ {
+		if a := reserve(ip+"2", ""); a.RetryAfter != 0 {
+			t.Fatal("IP blocked early")
+		}
+	}
+	if a := reserve(ip+"2", ""); a.LimitedBy != "ip" || a.RetryAfter < 1 {
+		t.Fatal("missing IP limit")
+	}
+}
+
 // 同一份记录模拟已经通过读取校验的两个续签请求，只有第一个能提交。
 func TestSessionRotationAndRevocation(t *testing.T) {
 	service, client := sessionTestService(t)

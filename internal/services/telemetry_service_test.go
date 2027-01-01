@@ -126,7 +126,12 @@ func TestDownloadFailureReasonAllowlist(t *testing.T) {
 		evt := request.TelemetryEventInput{Event: "image_load_error", Props: map[string]any{
 			"source": "local_signed", "stage": "download", "reason": reason,
 		}}
-		fields, ok := expandClientEvent(evt, map[telemetryDeltaKey]*telemetryDelta{}, nil)
+		deltas := map[telemetryDeltaKey]*telemetryDelta{}
+		fields, ok := expandClientEvent(evt, deltas, nil)
+		_, stored := deltas[telemetryDeltaKey{Event: evt.Event, MetricKey: constant.TelemetryMetricDownloadReason, Dimension: reason}]
+		if stored != (reason == "domain") {
+			t.Fatal(deltas)
+		}
 		if !ok || (reason == "domain" && fields["reason"] != reason) || (reason != "domain" && fields["reason"] != nil) {
 			t.Fatalf("unexpected download fields: %v", fields)
 		}

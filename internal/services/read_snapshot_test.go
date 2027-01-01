@@ -78,6 +78,39 @@ func TestRankingRefreshAndHardExpiry(t *testing.T) {
 	})
 }
 
+func TestRankingPrewarm(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var snapshot readSnapshot[int]
+		loads := 0
+		load := func(context.Context) ([]int, error) {
+			loads++
+			if loads == 2 {
+				return nil, errors.New("refresh failed")
+			}
+			return []int{loads}, nil
+		}
+		warm := func() error {
+			_, err := snapshot.refresh(t.Context(), constant.MaterialWeekTopTTL, constant.MaterialRefreshAhead, load)
+			return err
+		}
+		if warm() != nil || warm() != nil || loads != 1 {
+			t.Fatal("fresh ranking reloaded")
+		}
+		time.Sleep(constant.MaterialWeekTopTTL - constant.MaterialRefreshAhead)
+		if warm() == nil {
+			t.Fatal("expected background refresh error")
+		}
+		rows, err := snapshot.get(t.Context(), constant.MaterialWeekTopTTL, load)
+		if err != nil || rows[0] != 1 {
+			t.Fatal("failed refresh evicted current ranking")
+		}
+		time.Sleep(constant.MaterialWarmInterval)
+		if err := warm(); err != nil || loads != 3 {
+			t.Fatal("scheduled retry did not refresh ranking")
+		}
+	})
+}
+
 func TestSnapshotInvalidationDuringLoad(t *testing.T) {
 	var snapshot readSnapshot[int]
 	started := make(chan struct{})

@@ -3,132 +3,77 @@ package logger
 import (
 	"context"
 	"fmt"
-	"time"
 
-	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
-	tencentcloudclssdkgo "github.com/tencentcloud/tencentcloud-cls-sdk-go"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/metrics"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/utils"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
-// NewStructuredClsLogging creates a new CLS log with structured fields
-func NewStructuredClsLogging(level constant.LogLevel, msg map[string]string) *tencentcloudclssdkgo.Log {
-	msg["level"] = string(level)
-	return tencentcloudclssdkgo.NewCLSLog(time.Now().Unix(), msg)
-}
-
-// mergeContextAndMessage merges context fields and custom message fields
-func mergeContextAndMessage(ctx context.Context, msg map[string]any) map[string]string {
-	merged := parserCtxToMapStringString(ctx, len(msg))
-	for key, value := range msg {
-		if str, ok := value.(string); ok {
-			merged[key] = str
-		} else {
-			merged[key] = fmt.Sprint(value)
-		}
-	}
-	return merged
-}
-
-// logWithLevel writes structured fields to zap and optionally sends to CLS
-func logWithLevel(level constant.LogLevel, merged map[string]string) {
-	merged["level"] = string(level)
-	fields := make([]any, 0, len(merged)*2)
-	for k, v := range merged {
-		fields = append(fields, k, v)
-	}
-	switch level {
-	case constant.DebugLevel:
-		zlog.Debugw("", fields...)
-	case constant.WarnLevel:
-		zlog.Warnw("", fields...)
-	case constant.ErrorLevel:
-		zlog.Errorw("", fields...)
-	case constant.FatalLevel:
-		mergeAndFatal(merged)
-	case constant.PanicLevel:
-		mergeAndPanic(merged)
-	default:
-		zlog.Infow("", fields...)
-	}
-	if clsEnabled {
-		safeSendLog(NewStructuredClsLogging(level, merged))
-	}
-}
-
-func mergeAndFatal(merged map[string]string) {
-	fields := make([]any, 0, len(merged)*2)
-	for k, v := range merged {
-		fields = append(fields, k, v)
-	}
-	ShutdownLogger(5 * time.Second)
-	zlog.Fatalw("", fields...)
-}
-
-func mergeAndPanic(merged map[string]string) {
-	fields := make([]any, 0, len(merged)*2)
-	for k, v := range merged {
-		fields = append(fields, k, v)
-	}
-	ShutdownLogger(5 * time.Second)
-	zlog.Panicw("", fields...)
-}
-
-// DebugCtx logs a debug level message with context
-func DebugCtx(ctx context.Context, msg map[string]any) {
-	merged := mergeContextAndMessage(ctx, msg)
-	logWithLevel(constant.DebugLevel, merged)
-}
-
-// InfoCtx logs an info level message with context
-func InfoCtx(ctx context.Context, msg map[string]any) {
-	merged := mergeContextAndMessage(ctx, msg)
-	logWithLevel(constant.InfoLevel, merged)
-}
-
-// WarnCtx logs a warning level message with context
-func WarnCtx(ctx context.Context, msg map[string]any) {
-	merged := mergeContextAndMessage(ctx, msg)
-	logWithLevel(constant.WarnLevel, merged)
-}
-
-// ErrorCtx logs an error level message with context
-func ErrorCtx(ctx context.Context, msg map[string]any) {
-	merged := mergeContextAndMessage(ctx, msg)
-	logWithLevel(constant.ErrorLevel, merged)
-}
-
-// FatalCtx logs a fatal level message with context
-func FatalCtx(ctx context.Context, msg map[string]any) {
-	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.FatalLevel, merged)
-	safeSendLog(l)
-	mergeAndFatal(merged)
-}
-
-// PanicCtx logs a panic level message with context
-func PanicCtx(ctx context.Context, msg map[string]any) {
-	merged := mergeContextAndMessage(ctx, msg)
-	l := NewStructuredClsLogging(constant.PanicLevel, merged)
-	safeSendLog(l)
-	mergeAndPanic(merged)
-}
-
-// safeSendLog safely sends log to channel without blocking
-func safeSendLog(log *tencentcloudclssdkgo.Log) {
-	if !clsEnabled {
+// Only server-defined dimensions are eligible for structured console output.
+// The longer-lived issue archive has a narrower, typed set of fields.
+func logFields(ctx context.Context, level zapcore.Level, msg map[string]any) {
+	if level < zap.WarnLevel && !zlog.Level().Enabled(level) {
 		return
 	}
-
-	defer func() {
-		if r := recover(); r != nil {
-			// Channel is closed, ignore
+	private := ctx.Value(ctxPrivate) == true
+	action, _ := msg["action"].(string)
+	fields := make([]any, 0, 2*len(msg)+4)
+	issue := metrics.Issue{Action: action}
+	if !private {
+		if id := utils.GetRequestID(ctx); len(id) == 36 && uuid.Validate(id) == nil {
+			fields = append(fields, "request_id", id)
+			issue.RequestID = id
 		}
-	}()
-
-	select {
-	case logChannel <- log:
-		// Log sent successfully
-	default:
-		// Channel is full or closed, log dropped
-		zlog.Warnf("Log channel full, log dropped")
+		if uid, ok := ctx.Value(ctxUser).(uint); ok && msg["user_id"] == nil && level == zap.DebugLevel {
+			fields = append(fields, "user_id", uid)
+		}
 	}
+	for k, v := range msg {
+		switch k {
+		case "route_template":
+			issue.Route, _ = v.(string)
+		case "reason_code":
+			issue.Reason, _ = v.(string)
+		case "error":
+			issue.Reason = ErrorKind(fmt.Sprint(v))
+			v = issue.Reason
+		case "http_status":
+			issue.Status, _ = v.(int)
+		case "biz_code":
+			issue.Code, _ = v.(int)
+		case "latency_ms":
+			issue.LatencyMS, _ = v.(int64)
+		case "trace":
+			issue.Trace, _ = v.(string)
+		case "action", "result_count", "cache_hit", "response_size":
+		default:
+			if private {
+				continue
+			}
+			switch k {
+			case "message", "user_id", "operator_user_id", "target_user_id", "project_id",
+				"worker_name", "batch_id", "task_type", "backoff_secs", "retry_count",
+				"event", "stage", "status", "success", "mcp_tool":
+			default:
+				continue
+			}
+		}
+		fields = append(fields, k, fmt.Sprint(v))
+	}
+	if level >= zap.WarnLevel && action != "" {
+		first := metrics.Default.Example(issue)
+		if !first && level <= zap.ErrorLevel && !DebugEnabled() {
+			return
+		}
+	}
+	zlog.Logw(level, action, fields...)
 }
+
+func DebugCtx(ctx context.Context, msg map[string]any) { logFields(ctx, zap.DebugLevel, msg) }
+func InfoCtx(ctx context.Context, msg map[string]any)  { logFields(ctx, zap.InfoLevel, msg) }
+func WarnCtx(ctx context.Context, msg map[string]any)  { logFields(ctx, zap.WarnLevel, msg) }
+func ErrorCtx(ctx context.Context, msg map[string]any) { logFields(ctx, zap.ErrorLevel, msg) }
+func FatalCtx(ctx context.Context, msg map[string]any) { logFields(ctx, zap.FatalLevel, msg) }
+func PanicCtx(ctx context.Context, msg map[string]any) { logFields(ctx, zap.PanicLevel, msg) }

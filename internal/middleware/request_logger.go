@@ -5,14 +5,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers/helper"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/metrics"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // Logger 结构化日志中间件
-func Logger() gin.HandlerFunc {
+func Logger(appID string) gin.HandlerFunc {
+	miniPrefix := "https://servicewechat.com/" + appID + "/"
 	return func(c *gin.Context) {
 		start := time.Now()
 		// 在任何处理器、鉴权及异常恢复之前确定日志策略，校验失败也适用。
@@ -30,65 +34,88 @@ func Logger() gin.HandlerFunc {
 			}
 		}
 
+		if c.GetBool(constant.LogFieldStripQuery) || c.GetBool(constant.LogFieldStripIdentity) {
+			c.Request = c.Request.WithContext(logger.Private(c.Request.Context()))
+		}
 		c.Next()
+		if c.FullPath() == "/health" && c.Writer.Status() == http.StatusOK {
+			return
+		}
 
-		latency := time.Since(start)
-		statusCode := c.Writer.Status()
-
-		hasError, _ := c.Get("response_has_error")
-		bodyStatusCode := 0
-		if val, exists := c.Get("response_biz_code"); exists {
-			if code, ok := val.(int); ok {
-				bodyStatusCode = code
+		route := "unmatched"
+		if c.FullPath() != "" {
+			route = c.Request.Method + " " + c.FullPath()
+		}
+		req := metrics.Request{
+			Route: route, Status: c.Writer.Status(), Code: int(helper.GetResponseBizCode(c)),
+			Bytes: c.Writer.Size(), Latency: time.Since(start), Reason: c.GetString("auth_rejection"),
+		}
+		if kind := c.GetString("response_error_kind"); kind != "" {
+			req.Reason = kind
+		}
+		if !c.GetBool(constant.LogFieldStripIdentity) {
+			req.UserID = c.GetUint("user_id")
+			req.QuestionID = c.GetUint("log_question_id")
+			req.ProjectID = c.GetUint("log_project_id")
+			if req.UserID != 0 && (req.Status >= 400 || req.Code != 0 || req.Latency >= metrics.SlowRequest) && !c.GetBool(constant.LogFieldStripQuery) {
+				if id := helper.GetRequestID(c); len(id) == 36 && uuid.Validate(id) == nil {
+					req.RequestID = id
+				}
 			}
-			if code, ok := val.(constant.ResCode); ok {
-				bodyStatusCode = int(code)
+		}
+		cacheHit, _ := c.Get(constant.LogFieldCacheHit)
+		req.CacheHit, req.HasCache = cacheHit.(bool)
+		results, ok := c.Get(constant.LogFieldResultCount)
+		req.HasResults = ok
+		req.Empty = results == 0 || results == int64(0)
+		// 同一接口可供管理端和小程序调用。来源仅用于统计，不记录原始 Referer。
+		if appID != "" {
+			req.Source = metrics.SourceOther
+			if strings.HasPrefix(c.Request.Referer(), miniPrefix) && !IsMCPProtocolPath(path) {
+				req.Source = metrics.SourceMiniProgram
 			}
 		}
+		metrics.Default.HTTP(req)
 
-		logFields := map[string]any{
-			"action":        "http_request",
-			"message":       "HTTP request processed",
-			"http_status":   statusCode,
-			"latency_ms":    latency.Milliseconds(),
-			"latency":       latency.String(),
-			"response_size": c.Writer.Size(),
+		// 预期的 4xx 和业务错误只做汇总。调试时仍可查看单次响应。
+		trace := c.GetString("panic_trace")
+		mcp := c.FullPath() == constant.MCPProtocolPath
+		slow := req.Latency >= metrics.SlowRequest && !(mcp && c.Request.Method == http.MethodGet)
+		if req.Status < http.StatusInternalServerError && !slow && trace == "" && !logger.DebugEnabled() {
+			return
 		}
-		if routeTemplate := c.FullPath(); routeTemplate != "" {
-			logFields["route_template"] = routeTemplate
+		fields := map[string]any{
+			"http_status": req.Status, "biz_code": req.Code, "latency_ms": req.Latency.Milliseconds(),
 		}
-		if resultCount, exists := c.Get(constant.LogFieldResultCount); exists {
-			logFields["result_count"] = resultCount
+		if req.Reason != "" {
+			fields["reason_code"] = req.Reason
 		}
-		if cacheHit, exists := c.Get(constant.LogFieldCacheHit); exists {
-			logFields["cache_hit"] = cacheHit
-		}
-		if query := c.Request.URL.RawQuery; query != "" && !c.GetBool(constant.LogFieldStripQuery) && !c.GetBool(constant.LogFieldStripIdentity) {
-			logFields["query"] = query
-		}
-		if len(c.Errors) > 0 {
-			logFields["errors"] = c.Errors.String()
-		}
-		if bodyStatusCode != 0 {
-			logFields["biz_code"] = bodyStatusCode
-		}
-
-		shouldLogDetails := statusCode != http.StatusOK || hasError == true
-		if shouldLogDetails {
-			logFields["biz_message"], _ = c.Get("body_message")
-		}
-
 		switch {
-		case statusCode >= 500:
-			logger.ErrorGin(c, logFields)
-		case statusCode >= 400:
-			logger.WarnGin(c, logFields)
-		case statusCode >= 300:
-			logger.InfoGin(c, logFields)
-		case hasError == true:
-			logger.WarnGin(c, logFields)
+		case trace != "":
+			fields["action"] = "panic_recovered"
+			fields["trace"] = trace
+			logger.ErrorGin(c, fields)
+		case req.Status >= http.StatusInternalServerError:
+			fields["action"] = "http_error_response"
+			logger.ErrorGin(c, fields)
+		case slow:
+			fields["action"] = "slow_request"
+			if mcp {
+				fields["action"] = "mcp_slow"
+			}
+			logger.WarnGin(c, fields)
 		default:
-			logger.InfoGin(c, logFields)
+			fields["action"] = "http_request"
+			if req.Code != 0 || req.Status >= http.StatusBadRequest {
+				fields["action"] = "http_error_response"
+			}
+			if req.HasResults {
+				fields["result_count"] = results
+			}
+			if req.HasCache {
+				fields["cache_hit"] = req.CacheHit
+			}
+			logger.DebugGin(c, fields)
 		}
 	}
 }

@@ -80,12 +80,7 @@ type Config struct {
 	ImageMaxBytes   int64  `yaml:"image_max_bytes" env:"IMAGE_MAX_BYTES" envDefault:"5242880"`
 	ImageSignSecret string `yaml:"image_sign_secret" env:"IMAGE_SIGN_SECRET" envDefault:""`
 
-	// Tencent CLS 配置
-	ClsEnable    bool   `yaml:"cls_enable" env:"CLS_ENABLE" envDefault:"false"`
-	ClsSecretID  string `yaml:"cls_secret_id" env:"CLS_SECRET_ID"`
-	ClsSecretKey string `yaml:"cls_secret_key" env:"CLS_SECRET_KEY"`
-	ClsEndpoint  string `yaml:"cls_endpoint" env:"CLS_ENDPOINT" envDefault:"ap-guangzhou.cls.tencentcs.com"`
-	ClsTopicID   string `yaml:"cls_topic_id" env:"CLS_TOPIC_ID"`
+	LogDir string `yaml:"log_dir" env:"LOG_DIR"`
 
 	// SyncWorkerBatchSize 默认每轮处理一个批次。显式设为 0 时连续分批消费到队列为空。
 	SyncWorkerBatchSize int `yaml:"sync_worker_batch_size" env:"SYNC_WORKER_BATCH_SIZE"`
@@ -97,6 +92,13 @@ type Config struct {
 	// MCP 对外域名。配置后 /api/mcp 只在该 Host 上提供，业务 API 域名不再暴露 MCP。
 	MCPHost   string `yaml:"mcp_host" env:"MCP_HOST" envDefault:""`
 	MCPScheme string `yaml:"mcp_scheme" env:"MCP_SCHEME" envDefault:""`
+}
+
+func (c *Config) MetricsDir() string {
+	if c.LogDir == "" && c.GinMode == "release" {
+		return "log"
+	}
+	return c.LogDir
 }
 
 // GlobalConfig is a singleton instance of Config that can be accessed globally.

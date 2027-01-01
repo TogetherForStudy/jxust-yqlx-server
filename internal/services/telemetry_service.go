@@ -268,8 +268,8 @@ func (s *TelemetryService) IngestEvents(ctx context.Context, req *request.Ingest
 			continue
 		}
 		accepted++
-		// 使用纯净 Background Context 写 CLS，保证不附带 client_ip / user_agent / user_id / request_id
-		logger.InfoCtx(context.Background(), logFields)
+		// 逐条事件仅用于本地调试，使用独立上下文。
+		logger.DebugCtx(context.Background(), logFields)
 	}
 
 	if accepted > 0 && s.db != nil {
@@ -537,7 +537,7 @@ func expandClientEvent(evt request.TelemetryEventInput, deltas map[telemetryDelt
 			}
 		}
 
-		// 刷题明细仅参与日聚合，CLS 只记录事件种类。
+		// 刷题明细仅参与日聚合，调试日志只记录事件种类。
 		return map[string]any{"action": "client_telemetry", "event": evt.Event}, true
 
 	case constant.TelemetryEventSearchQuality:
@@ -598,6 +598,7 @@ func expandClientEvent(evt request.TelemetryEventInput, deltas map[telemetryDelt
 		if stage == "download" {
 			if reason := getEnumProp(props, "reason", allowedDownloadReasons); reason != "" {
 				fields["reason"] = reason
+				addDelta(deltas, evt.Event, constant.TelemetryMetricDownloadReason, reason, 1, 0)
 			}
 		}
 		return fields, true

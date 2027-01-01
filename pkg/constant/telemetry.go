@@ -60,6 +60,7 @@ const (
 	TelemetryMetricResultBucket     = "result_bucket"
 	TelemetryMetricSource           = "source"
 	TelemetryMetricStage            = "stage"
+	TelemetryMetricDownloadReason   = "download_reason"
 	TelemetryMetricPage             = "page"
 	TelemetryMetricErrorType        = "error_type"
 	TelemetryMetricRoute            = "route"

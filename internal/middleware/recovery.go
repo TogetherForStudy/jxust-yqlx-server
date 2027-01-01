@@ -2,33 +2,31 @@ package middleware
 
 import (
 	"fmt"
+	"path/filepath"
+	"runtime"
+	"strings"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers/helper"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
-	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
-
 	"github.com/gin-gonic/gin"
 )
 
 func RecoveryJSON() gin.HandlerFunc {
-	handle := func(c *gin.Context, recovered any) {
-		logger.ErrorGin(c, map[string]any{
-			"action":  "panic_recovered",
-			"message": "request panicked",
-			"panic":   fmt.Sprintf("%v", recovered),
-		})
+	// Save only code locations, without panic arguments, headers or request bodies.
+	return gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
+		var pcs [12]uintptr
+		n := runtime.Callers(2, pcs[:])
+		frames := runtime.CallersFrames(pcs[:n])
+		var trace strings.Builder
+		for {
+			frame, more := frames.Next()
+			fmt.Fprintf(&trace, "%s:%d ", filepath.Base(frame.File), frame.Line)
+			if !more {
+				break
+			}
+		}
+		c.Set("panic_trace", trace.String())
 		helper.HandleErrCode(c, constant.CommonRequestPanicked)
 		c.Abort()
-	}
-	standard := gin.CustomRecovery(handle)
-	// Gin 的默认 recovery 在调试模式下会将整个请求头和 URL 写到 stderr。
-	private := gin.CustomRecoveryWithWriter(nil, handle)
-	return func(c *gin.Context) {
-		if c.GetBool(constant.LogFieldStripIdentity) || c.GetBool(constant.LogFieldStripQuery) ||
-			c.GetHeader("Cookie") != "" || c.GetHeader("Authorization") != "" {
-			private(c)
-			return
-		}
-		standard(c)
-	}
+	})
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/metrics"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/models"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/worker"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
@@ -81,6 +82,7 @@ func testQuestionBatchReplay(t *testing.T, db *gorm.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	metrics.Default.Take(time.Now().Add(time.Minute), nil)
 	p := NewQuestionTaskProcessor(db)
 	if err := p.ProcessBatch(ctx, batch); !errors.Is(err, injected) {
 		t.Fatalf("expected rollback, got %v", err)
@@ -101,6 +103,15 @@ func testQuestionBatchReplay(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 
+	var study, practice, visits int
+	for _, m := range metrics.Default.Take(time.Now().Add(time.Minute), nil) {
+		study += m.Study.Questions[2]
+		practice += m.Practice.Questions[2]
+		visits += m.Projects[3]
+	}
+	if study != 2 || practice != 2 || visits != 2 {
+		t.Fatal("replayed metrics", study, practice, visits)
+	}
 	var q models.UserQuestionUsage
 	if err := db.First(&q).Error; err != nil {
 		t.Fatal(err)

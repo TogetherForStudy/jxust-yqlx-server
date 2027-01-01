@@ -14,7 +14,7 @@ func AuthMiddleware(auth *services.AuthService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tokenString := helper.GetAuthorizationToken(c)
 		if tokenString == "" {
-			logAuthRejected(c, "missing_authorization", 0, "")
+			c.Set("auth_rejection", "missing_authorization")
 			helper.HandleErrCode(c, constant.AuthInvalidAuthorizationHeader)
 			c.Abort()
 			return
@@ -24,11 +24,11 @@ func AuthMiddleware(auth *services.AuthService) gin.HandlerFunc {
 		if code != constant.SuccessCode {
 			switch code {
 			case constant.AuthSessionInvalid:
-				logAuthRejected(c, "revoked_session", userID, sid)
+				c.Set("auth_rejection", "revoked_session")
 			case constant.AuthAccountBlocked:
-				logAuthRejected(c, "blocked_user", userID, sid)
+				c.Set("auth_rejection", "blocked_user")
 			case constant.AuthInvalidToken, constant.AuthInvalidTokenClaims, constant.AuthInvalidTokenType:
-				logAuthRejected(c, "invalid_token", 0, "")
+				c.Set("auth_rejection", "invalid_token")
 			}
 			helper.HandleErrCode(c, code)
 			c.Abort()
@@ -45,19 +45,4 @@ func AuthMiddleware(auth *services.AuthService) gin.HandlerFunc {
 
 		c.Next()
 	}
-}
-
-func logAuthRejected(c *gin.Context, reasonCode string, userID uint, sid string) {
-	fields := map[string]any{
-		"action":      "auth_request_rejected",
-		"message":     "request rejected by auth middleware",
-		"reason_code": reasonCode,
-	}
-	if userID > 0 {
-		fields["user_id"] = userID
-	}
-	if sid != "" {
-		fields["sid"] = sid
-	}
-	logger.WarnGin(c, fields)
 }

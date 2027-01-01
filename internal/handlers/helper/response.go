@@ -15,7 +15,7 @@ import (
 // SuccessResponse 成功响应
 func SuccessResponse(c *gin.Context, data any) {
 	statusMessage := constant.DefaultErrorMessage(constant.SuccessCode)
-	setResponseMetadata(c, http.StatusOK, constant.SuccessCode, statusMessage, false)
+	c.Set("response_biz_code", constant.SuccessCode)
 	c.JSON(http.StatusOK, dto.Response{
 		RequestId:     GetRequestID(c),
 		StatusCode:    int(constant.SuccessCode),
@@ -36,25 +36,10 @@ func HandleError(c *gin.Context, err error) {
 		appErr = apperr.FromCode(constant.CommonInternal)
 	}
 
-	setResponseMetadata(c, appErr.HTTPStatus, appErr.Code, appErr.Message, true)
+	c.Set("response_biz_code", appErr.Code)
 
-	logFields := map[string]any{
-		"action":      "http_error_response",
-		"message":     appErr.Message,
-		"http_status": appErr.HTTPStatus,
-		"biz_code":    appErr.Code,
-	}
-	if appErr.Cause != nil {
-		logFields["error"] = appErr.Cause.Error()
-	}
-
-	switch {
-	case appErr.HTTPStatus >= http.StatusInternalServerError:
-		logger.ErrorGin(c, logFields)
-	case appErr.HTTPStatus >= http.StatusBadRequest:
-		logger.WarnGin(c, logFields)
-	default:
-		logger.InfoGin(c, logFields)
+	if appErr.Cause != nil && appErr.HTTPStatus >= http.StatusInternalServerError {
+		c.Set("response_error_kind", logger.ErrorKind(appErr.Cause.Error()))
 	}
 
 	c.JSON(appErr.HTTPStatus, dto.Response{
@@ -88,12 +73,4 @@ func PageSuccessResponse(c *gin.Context, data any, total int64, page, size int) 
 		Page:  page,
 		Size:  size,
 	})
-}
-
-func setResponseMetadata(c *gin.Context, httpStatus int, code constant.ResCode, message string, hasError bool) {
-	c.Set("response_has_error", hasError)
-	c.Set("response_http_status", httpStatus)
-	c.Set("response_status_code", int(code))
-	c.Set("response_biz_code", code)
-	c.Set("body_message", message)
 }

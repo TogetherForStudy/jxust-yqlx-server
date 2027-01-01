@@ -41,7 +41,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	// 添加中间件
 	r.Use(middleware.RequestID())
 	r.Use(middleware.CORS(cfg))
-	r.Use(middleware.Logger())
+	r.Use(middleware.Logger(cfg.WechatAppID))
 	r.Use(middleware.RecoveryJSON())
 	r.Use(middleware.MCPHostGuard(cfg))
 
@@ -122,6 +122,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	organizationHandler := handlers.NewOrganizationHandler(organizationService)
 	mcpTokenHandler := handlers.NewMCPTokenHandler(mcpTokenService)
 	telemetryHandler := handlers.NewTelemetryHandler(telemetryService)
+	logHandler := handlers.NewLogHandler(services.NewLogService(db, cfg.MetricsDir()))
 
 	// 普通探活保持轻量。发布切流前单独确认数据库与登录、刷题依赖的 Redis。
 	r.GET("/health", func(c *gin.Context) {
@@ -137,7 +138,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 				helper.HandleErrCode(c, constant.CommonServiceUnavailable)
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"status": "ready", "message": "GoJxust API is ready", "http_only": cfg.HTTPOnly})
+			c.JSON(http.StatusOK, gin.H{"status": "ready", "message": "GoJxust API is ready", "http_only": cfg.HTTPOnly, "mcp_drain": true})
 			return
 		}
 		c.JSON(200, gin.H{
@@ -157,6 +158,7 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 	mcpGroup := api.Group("/mcp")
 	{
 		mcpHandler := handlers.NewMCPHandler(handlers.MCPDeps{
+			Host:         cfg.MCPHost,
 			RBAC:         rbacService,
 			Hero:         heroService,
 			Notification: notificationService,
@@ -580,6 +582,10 @@ func NewRouter(db *gorm.DB, cfg *config.Config, materialService *services.Materi
 			adminStats.Use(middleware.RequirePermission(rbacService, constant.PermissionStatisticManage))
 			{
 				adminStats.GET("/meals", statHandler.GetMealStats)
+				adminStats.GET("/logs", middleware.NoStore(), logHandler.Overview)
+				adminStats.GET("/logs/issues", middleware.NoStore(), logHandler.Issues)
+				adminStats.POST("/logs/trail", middleware.NoStore(), middleware.RequirePermission(rbacService, constant.PermissionUserManage), logHandler.Trail)
+				adminStats.GET("/logs/download", middleware.NoStore(), logHandler.Download)
 				adminStats.GET("/telemetry", telemetryHandler.GetAdminTelemetryStats)
 				adminStats.GET("/countdowns/by-user", statHandler.GetCountdownCountsByUser)
 				adminStats.GET("/studytasks/by-user", statHandler.GetStudyTaskCountsByUser)

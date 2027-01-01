@@ -21,8 +21,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-w -s" -tags=sonic -v 
 # 运行阶段
 FROM alpine:latest
 
-# 安装ca-certificates用于HTTPS请求
-RUN apk --no-cache add ca-certificates tzdata
+# 管理端按需调用内嵌的 Python 报表脚本。
+RUN apk --no-cache add ca-certificates tzdata python3
 
 # 设置时区
 ENV TZ=Asia/Shanghai

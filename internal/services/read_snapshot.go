@@ -24,6 +24,11 @@ type snapshotEntry[T any] struct {
 }
 
 func (s *readSnapshot[T]) get(ctx context.Context, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, error) {
+	return s.refresh(ctx, ttl, 0, load)
+}
+
+// 预热与用户请求复用同一个在途查询。预热失败时保留原快照和过期时间。
+func (s *readSnapshot[T]) refresh(ctx context.Context, ttl, ahead time.Duration, load func(context.Context) ([]T, error)) ([]T, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -31,7 +36,7 @@ func (s *readSnapshot[T]) get(ctx context.Context, ttl time.Duration, load func(
 	s.mu.Lock()
 	now := time.Now()
 	current := s.current
-	if current != nil && now.Before(current.expires) {
+	if current != nil && now.Add(ahead).Before(current.expires) {
 		s.mu.Unlock()
 		return current.rows, nil
 	}
@@ -57,7 +62,7 @@ func (s *readSnapshot[T]) get(ctx context.Context, ttl time.Duration, load func(
 		}()
 	}
 	s.mu.Unlock()
-	if current != nil && now.Before(current.expires.Add(s.staleFor)) {
+	if ahead == 0 && current != nil && now.Before(current.expires.Add(s.staleFor)) {
 		return current.rows, nil
 	}
 

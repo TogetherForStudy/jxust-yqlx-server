@@ -56,7 +56,7 @@ cp -n cmd/apiserver/.env.example .env
 | `MCP_HOST` / `MCP_SCHEME` | 空 / `https` | MCP 独立对外域名；配置后 `/api/mcp` **仅**在该 Host 响应，与业务 API 隔离 |
 | `SYNC_WORKER_BATCH_SIZE` | `256` | 每轮消费上限，设为 `0` 时连续分批消费至队列排空。每批最多 256 条，空闲轮询从 25 ms 退避至 250 ms，本机入队可提前唤醒 |
 | `INIT_RBAC` | `false` | 启动时是否执行默认 RBAC 种子初始化（正式环境务必保持 `false`） |
-| `CLS_ENABLE` / `CLS_*` | `false` | 腾讯云 CLS 日志投递开关与密钥、Topic 配置 |
+| `LOG_DIR` | release 下 `./log` | 分钟指标、异常样本、操作轨迹和恢复日志的持久目录，YAML 顶层字段为 `log_dir`。其他模式留空时只输出控制台 |
 | `LLM_*` / `RAGFLOW_*` | — | AI 学习对话模型接口（`LLM_MODEL`、`LLM_API_KEY`、`LLM_BASE_URL`）与 RAGFlow MCP 地址 |
 
 使用反向代理时，按 API 实际看到的代理地址设置 `TRUSTED_PROXIES`。例如同机 Nginx 通过回环地址转发时可填 `127.0.0.1,::1`，外层代理应按真实来源重写客户端 IP 转发头。否则同一代理后的用户可能共用遥测限额。Redis 限流不可用时，遥测接口返回成功并跳过该批写入。
@@ -64,6 +64,28 @@ cp -n cmd/apiserver/.env.example .env
 使用 `yqlx-config.yaml` 时，在文件顶层设置 `running_level`，并以字符串列表配置 `trusted_proxies` 和 `admin_origins`。
 
 从 `GIN_MODE`（YAML 的 `gin_mode`）迁移时，将运行模式写入 `ENV_RUNNING_LEVEL`（`running_level`），再移除旧配置。迁移期间任一项为 `release` 都会启用生产限制，避免旧部署因单独开启调试日志而意外开放模拟登录。原有日志值 `info`、`warning`、`error`、`fatal` 仍控制日志阈值；使用这些值时沿用旧模式，未设置旧模式则为 `debug`。
+
+## 日志与期末导出
+
+生产版将请求和刷题事件写入本机恢复日志，在内存汇总后按北京时间每分钟归档。Go 进程异常退出后自动重放已写入的事件。主实例与临时接流实例合计使用最多 4 GiB 归档与恢复空间，5 GB 总预算的余量用于容器日志和报表。升级后可移除旧的 `CLS_*` 配置。持久化整个日志目录及其中的 `.participants.key`，供跨重启去重与轨迹检索。[存储与统计口径](docs/architecture.md#运维观测)
+
+管理端在「仪表盘」下方提供「日志管理」。具有后台统计管理权限（`statistic.manage`）的账号可以查看趋势、接口耗时、异常样本和归档占用，按日期下载精简或完整 ZIP 报表。服务端需要 Python 3.9+ 和可读写的日志目录，开发模式需显式设置 `LOG_DIR`。报表脚本随 Go 程序发布。
+
+同时具备用户管理权限（`user.manage`）的账号可在「操作轨迹」输入用户 ID，倒序查看已归档的鉴权请求，最长可查 30 天。个人操作明细仅在该页面按需查询。
+
+也可在电脑的仓库根目录通过 SSH 导出。将 `my-server` 换成 1Panel 主机名，日期按北京时间计算，包含首尾两天。
+
+```sh
+python3 scripts/export_metrics.py --host my-server --summary 2026-12-30 2027-01-20
+```
+
+`--summary` 生成总览、每日和分小时三张表，保存到 `temp/metrics-2026-12-30-2027-01-20-summary/`。去掉 `--summary` 可导出全部十张表，目录名去掉 `-summary`。重复导出可用 `--out` 指定新目录。
+
+- `summary.csv`、`daily.csv`、`hourly.csv` 查看周期、每日和分小时指标。
+- `questions.csv`、`projects.csv`、`telemetry.csv` 查看题目热度、题库使用和客户端上报。
+- `routes.csv`、`codes.csv`、`runtime.csv`、`issues.csv` 查看接口耗时、错误分布、资源使用和异常样本。
+
+电脑通过 SSH 将脚本交给 `gojxust` 容器临时执行。服务器读取本地归档和数据库，直接压缩回传报表，电脑校验数据后写入 Excel 可打开的 CSV。两端使用 Python 3.9+ 标准库，容器还需 `flock`、`nice`、`ionice` 和 `grep`。已有离线 tar 快照可用 `--archive 文件路径` 代替 `--host my-server`。
 
 ## 开发与发布
 

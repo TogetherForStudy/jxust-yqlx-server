@@ -141,6 +141,7 @@ Content-Type: application/json
 | `11023` | `400` | `AuthAdminTargetRoleInvalid` | `目标用户不是后台账号` |
 | `11024` | `409` | `AuthAdminPhoneConflict` | `后台登录手机号已被占用` |
 | `11025` | `400` | `AuthAdminPhoneRequired` | `后台登录手机号不能为空` |
+| `11026` | `429` | `AuthAdminLoginLimited` | `登录尝试过于频繁，请稍后重试` |
 
 ### 会话
 

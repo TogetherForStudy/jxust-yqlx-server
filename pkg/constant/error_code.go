@@ -51,6 +51,7 @@ const (
 	AuthAdminTargetRoleInvalid      ResCode = 11023
 	AuthAdminPhoneConflict          ResCode = 11024
 	AuthAdminPhoneRequired          ResCode = 11025
+	AuthAdminLoginLimited           ResCode = 11026
 )
 
 // 12xxx: 会话相关
@@ -255,6 +256,7 @@ var ErrorMetaMap = map[ResCode]ErrorMeta{
 	AuthAdminTargetRoleInvalid:          {HTTPStatus: http.StatusBadRequest, Message: "目标用户不是后台账号"},
 	AuthAdminPhoneConflict:              {HTTPStatus: http.StatusConflict, Message: "后台登录手机号已被占用"},
 	AuthAdminPhoneRequired:              {HTTPStatus: http.StatusBadRequest, Message: "后台登录手机号不能为空"},
+	AuthAdminLoginLimited:               {HTTPStatus: http.StatusTooManyRequests, Message: "登录尝试过于频繁，请稍后重试"},
 	ConversationNotFound:                {HTTPStatus: http.StatusNotFound, Message: "会话不存在"},
 	ConversationMessageRequired:         {HTTPStatus: http.StatusBadRequest, Message: "新会话必须提供消息内容"},
 	ConfigKeyExists:                     {HTTPStatus: http.StatusConflict, Message: "配置键已存在"},

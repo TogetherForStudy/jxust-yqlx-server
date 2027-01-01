@@ -22,6 +22,8 @@ const (
 	MaterialTotalTopTTL           = 5 * time.Minute
 	MaterialWeekTopTTL            = 3 * time.Minute
 	MaterialRefreshGrace          = time.Minute
+	MaterialWarmInterval          = 30 * time.Second
+	MaterialRefreshAhead          = 45 * time.Second
 	MaterialSearchCacheSize       = 64
 	MaterialCacheRowLimit         = 50
 	DictionaryIDsTTL              = 5 * time.Minute

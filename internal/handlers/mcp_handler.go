@@ -3,6 +3,10 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"os/signal"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/dto/response"
@@ -26,6 +30,7 @@ type MCPHandler struct {
 }
 
 type MCPDeps struct {
+	Host         string
 	RBAC         *services.RBACService
 	Hero         *services.HeroService
 	Notification *services.NotificationService
@@ -117,7 +122,11 @@ func NewMCPHandler(deps MCPDeps) *MCPHandler {
 		server.WithToolHandlerMiddleware(th.toolTelemetryMiddleware),
 	)
 	th.registerTools(mcpServer)
-	httpServer := server.NewStreamableHTTPServer(mcpServer)
+	options := []server.StreamableHTTPOption{server.WithHeartbeatInterval(constant.MCPHeartbeatInterval)}
+	if host := strings.TrimSpace(deps.Host); host != "" {
+		options = append(options, server.WithAllowedHosts(host))
+	}
+	httpServer := server.NewStreamableHTTPServer(mcpServer, options...)
 
 	return &MCPHandler{
 		mcpServer:  mcpServer,
@@ -140,6 +149,13 @@ func (h *MCPHandler) Handle(c *gin.Context) {
 		return
 	}
 	ctx := mcpctx.WithUserID(c.Request.Context(), userID)
+	c.Header("X-Accel-Buffering", "no")
+	if c.Request.Method == http.MethodGet {
+		// 发布切流后唤醒旧实例上的监听连接，正在执行工具的 POST 仍正常排空。
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, syscall.SIGUSR1, syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+	}
 	if h.tools != nil && h.tools.rbacService != nil {
 		snap, err := h.tools.rbacService.GetUserPermissionSnapshot(ctx, userID)
 		if err != nil {
@@ -228,7 +244,7 @@ func (th *mcpToolHandlers) toolTelemetryMiddleware(next server.ToolHandlerFunc) 
 		success := err == nil && (res == nil || !res.IsError)
 
 		// 仅记录工具名、耗时与成功标志，不记录任何调用参数或用户标识。
-		logger.InfoCtx(context.Background(), map[string]any{
+		logger.DebugCtx(context.Background(), map[string]any{
 			"action":     constant.TelemetryEventMCPToolCall,
 			"mcp_tool":   toolName,
 			"latency_ms": latencyMs,

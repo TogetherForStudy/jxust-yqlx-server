@@ -14,6 +14,7 @@ import (
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/apperr"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
+	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 )
@@ -40,6 +41,7 @@ func (h *AuthHandler) WechatLogin(c *gin.Context) {
 		return
 	}
 
+	c.Set("user_id", result.UserInfo.ID)
 	helper.SuccessResponse(c, result)
 }
 
@@ -57,6 +59,7 @@ func (h *AuthHandler) MockWechatLogin(c *gin.Context) {
 		return
 	}
 
+	c.Set("user_id", result.UserInfo.ID)
 	helper.SuccessResponse(c, result)
 }
 
@@ -70,13 +73,35 @@ func (h *AuthHandler) BrowserLogin(c *gin.Context) {
 }
 
 func (h *AuthHandler) adminLogin(c *gin.Context, browser bool) {
+	ctx := c.Request.Context()
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, constant.AdminLoginBodyLimit)
 	var req request.AdminLoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		helper.HandleError(c, apperr.Wrap(constant.CommonBadRequest, err))
+	bindErr := c.ShouldBindJSON(&req)
+	if bindErr != nil {
+		req.Phone = "" // 参数错误只计入 IP 额度。
+	}
+	attempt, err := h.authService.BeginAdminLogin(ctx, c.ClientIP(), req.Phone)
+	if err != nil {
+		helper.HandleError(c, err)
+		return
+	}
+	if attempt.RetryAfter > 0 {
+		c.Header("Retry-After", strconv.FormatInt(attempt.RetryAfter, 10))
+		c.Set("auth_rejection", attempt.LimitedBy)
+		logger.WarnGin(c, map[string]any{
+			"action": "auth_admin_login_limited", "reason_code": attempt.LimitedBy,
+			"http_status": http.StatusTooManyRequests, "biz_code": int(constant.AuthAdminLoginLimited),
+		})
+		helper.HandleErrCode(c, constant.AuthAdminLoginLimited)
+		return
+	}
+	if bindErr != nil {
+		helper.HandleError(c, apperr.Wrap(constant.CommonBadRequest, bindErr))
 		return
 	}
 
-	result, err := h.authService.AdminLogin(c.Request.Context(), req.Phone, req.Password, c.Request.UserAgent())
+	result, err := h.authService.AdminLogin(ctx, req.Phone, req.Password, c.Request.UserAgent())
+	attempt.Finish(ctx, err)
 	if err != nil {
 		helper.HandleError(c, err)
 		return
@@ -109,6 +134,8 @@ func setBrowserRefreshCookie(c *gin.Context, token string, expiresAt int64) {
 func browserLoginResponse(c *gin.Context, result *response.WechatLoginResponse) {
 	setBrowserRefreshCookie(c, result.RefreshToken, result.RefreshTokenExpiresAt)
 	helper.SuccessResponse(c, response.AdminBrowserLoginResponse{
+		CanViewLogs:          result.CanViewLogs,
+		CanViewTrails:        result.CanViewTrails,
 		Token:                result.Token,
 		AccessTokenExpiresAt: result.AccessTokenExpiresAt,
 		UserInfo:             result.UserInfo,
@@ -147,6 +174,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 
+	c.Set("user_id", result.UserInfo.ID)
 	helper.SuccessResponse(c, result)
 }
 

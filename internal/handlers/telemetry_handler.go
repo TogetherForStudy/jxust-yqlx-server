@@ -26,7 +26,7 @@ func NewTelemetryHandler(telemetryService *services.TelemetryService) *Telemetry
 
 // IngestEvents 接收小程序端批量匿名遥测事件（不鉴权、不记录 IP/UA/user_id）。
 func (h *TelemetryHandler) IngestEvents(c *gin.Context) {
-	// 通知日志中间件本请求剥离 client_ip / user_agent，确保 CLS 中也无法做身份关联。
+	// 匿名遥测的异常日志也只保留路由和状态。
 	c.Set(constant.LogFieldStripIdentity, true)
 
 	if !h.telemetryService.CheckRateLimit(c.Request.Context(), c.ClientIP()) {

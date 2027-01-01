@@ -9,15 +9,44 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/handlers/helper"
+	"github.com/TogetherForStudy/jxust-yqlx-server/internal/metrics"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/pkg/cache"
 	"github.com/TogetherForStudy/jxust-yqlx-server/internal/services"
 	"github.com/TogetherForStudy/jxust-yqlx-server/pkg/constant"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
+
+func TestMiniProgramTraffic(t *testing.T) {
+	r := gin.New()
+	r.Use(Logger("wx-test"))
+	r.GET("/shared", func(c *gin.Context) { c.Status(401) })
+	r.GET("/api/mcp", func(c *gin.Context) { c.Status(200) })
+	const referer = "https://servicewechat.com/wx-test/42/page-frame.html"
+	for _, req := range []struct{ path, ref string }{
+		{"/shared", referer}, {"/shared", ""}, {"/shared", "https://servicewechat.com/wx-test2/42/page-frame.html"},
+		{"/shared", "https://admin.example/"}, {"/api/mcp", referer},
+	} {
+		request := httptest.NewRequest("GET", req.path, nil)
+		request.Header.Set("Referer", req.ref)
+		r.ServeHTTP(httptest.NewRecorder(), request)
+	}
+	var total, mini, errors int
+	for _, m := range metrics.Default.Take(time.Now().Add(time.Minute), nil) {
+		for _, count := range m.Seconds {
+			total += count
+		}
+		mini += m.MiniProgram.HTTP.Count
+		errors += m.MiniProgram.HTTP.Status[401]
+	}
+	if total != 5 || mini != 1 || errors != 1 {
+		t.Fatal(total, mini, errors)
+	}
+}
 
 type logFixtureCache struct{ cache.Cache }
 
@@ -31,13 +60,19 @@ func TestTelemetryLogPrivacy(t *testing.T) {
 		serveLogFixtures(t)
 		return
 	}
+	for _, level := range []string{"info", "debug"} {
+		t.Run(level, func(t *testing.T) { checkLogPrivacy(t, level) })
+	}
+}
+
+func checkLogPrivacy(t *testing.T, level string) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestTelemetryLogPrivacy$")
-	cmd.Env = append(os.Environ(), "TELEMETRY_LOG_FIXTURE=1", "ENV_LOG_FORMAT=JSON", "ENV_RUNNING_LEVEL=info")
+	cmd.Env = append(os.Environ(), "TELEMETRY_LOG_FIXTURE=1", "ENV_LOG_FORMAT=JSON", "ENV_RUNNING_LEVEL="+level)
 	out, err := cmd.CombinedOutput()
 	if err != nil || bytes.Contains(out, []byte("private-marker")) {
 		t.Fatalf("request data in logs or fixture failure: %v\n%s", err, out)
 	}
-	var errors, panics, events, searches int
+	var errors, panics, events, searches, requests int
 	for _, line := range bytes.Split(out, []byte("\n")) {
 		var fields map[string]any
 		if json.Unmarshal(line, &fields) != nil || fields["action"] == nil {
@@ -45,7 +80,6 @@ func TestTelemetryLogPrivacy(t *testing.T) {
 		}
 		if fields["result_count"] == "3" {
 			searches++
-			continue
 		}
 		for _, key := range []string{"client_ip", "user_id", "user_agent", "request_id", "query", "panic", "errors"} {
 			if _, exists := fields[key]; exists {
@@ -53,6 +87,8 @@ func TestTelemetryLogPrivacy(t *testing.T) {
 			}
 		}
 		switch fields["action"] {
+		case "http_request":
+			requests++
 		case "http_error_response":
 			errors++
 		case "panic_recovered":
@@ -61,7 +97,10 @@ func TestTelemetryLogPrivacy(t *testing.T) {
 			events++
 		}
 	}
-	if errors != 2 || panics != 1 || events != 1 || searches != 8 {
+	if level == "info" && (errors != 0 || panics != 1 || events != 0 || searches != 0 || requests != 0) {
+		t.Fatalf("unexpected production output: %s", out)
+	}
+	if level == "debug" && (errors != 1 || panics != 1 || events != 1 || searches != 8 || requests != 9) {
 		t.Fatalf("missing expected log records: %s", out)
 	}
 }
@@ -70,7 +109,7 @@ func serveLogFixtures(t *testing.T) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(RequestID(), Logger(), RecoveryJSON())
+	r.Use(RequestID(), Logger("wx-test"), RecoveryJSON())
 	h := handlers.NewTelemetryHandler(services.NewTelemetryService(nil, logFixtureCache{}))
 	r.POST(constant.TelemetryIngestPath, h.IngestEvents)
 	r.GET("/api/v0/config/:key", func(c *gin.Context) { panic("private-marker") })

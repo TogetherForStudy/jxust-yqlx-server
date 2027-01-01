@@ -89,6 +89,12 @@ def switch(configs, to_bridge, legacy=False):
         raise RuntimeError("未找到 OpenResty worker")
     run("docker", "exec", PROXY, "nginx", "-s", "reload")
     wait_for(lambda: ready(None, to_bridge, legacy), 20, "公网域名回源检查失败")
+    # 心跳会让空闲的 MCP GET 一直保持连接。只通知已切出且支持排空的进程。
+    if not workers().isdisjoint(previous) and health(MAIN_PORT if to_bridge else TEMP_PORT).get("mcp_drain"):
+        if to_bridge:
+            run("docker", "exec", PRIMARY, "kill", "-USR1", primary_pid(digest(OLD)))
+        else:
+            run("docker", "kill", "--signal=USR1", BRIDGE)
     # reload 返回时旧 worker 仍可能服务上传或 SSE，必须等它们退出。
     wait_for(lambda: workers().isdisjoint(previous), 300, "旧连接仍在处理，保留两个实例")
     if not ready(None, to_bridge, legacy):
@@ -110,6 +116,7 @@ def start_bridge(binary):
     image = run("docker", "inspect", "-f", "{{.Image}}", PRIMARY)
     network = run("docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", PRIMARY)
     run("docker", "run", "-d", "--name", BRIDGE, "--restart", "unless-stopped",
+        "--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=2",
         "--label", f"gojxust.release={RELEASE.name}",
         "--network", network, "-p", f"127.0.0.1:{TEMP_PORT}:{MAIN_PORT}",
         "-v", f"{APP.parent}:/app", "-v", f"{binary}:/bridge:ro", "-w", "/app",

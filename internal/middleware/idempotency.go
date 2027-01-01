@@ -38,7 +38,7 @@ func (w *responseWriter) Write(b []byte) (int, error) {
 
 // IdempotencyMiddleware 幂等性中间件
 // 通过Redis存储请求的幂等性Key，防止重复提交
-// 如果请求没有携带X-Idempotency-Key，在宽松模式下仅打印警告日志
+// 宽松模式允许省略 X-Idempotency-Key。
 func IdempotencyMiddleware(ca cache.Cache) gin.HandlerFunc {
 	if ca == nil {
 		ca = cache.GlobalCache
@@ -126,8 +126,8 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 			c.Abort()
 			return
 		}
-		// 宽松模式：仅打印警告日志，不阻止请求
-		logger.WarnGin(c, map[string]any{
+		// 宽松模式允许客户端省略键。
+		logger.DebugGin(c, map[string]any{
 			"action":  "idempotency_check",
 			"message": "请求缺少幂等性Key",
 			"status":  "missing_key",
@@ -139,9 +139,8 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 	// 检查缓存是否可用
 	if ca == nil {
 		logger.WarnGin(c, map[string]any{
-			"action":          "idempotency_check",
-			"message":         "缓存服务不可用，跳过幂等性检查",
-			"idempotency_key": idempotencyKey,
+			"action":  "idempotency_check",
+			"message": "缓存服务不可用，跳过幂等性检查",
 		})
 		c.Next()
 		return
@@ -163,11 +162,9 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 	locked, err := ca.Lock(ctx, lockKey, constant.IdempotencyLockTimeout)
 	if err != nil {
 		logger.ErrorGin(c, map[string]any{
-			"action":          "idempotency_lock",
-			"message":         "获取分布式锁失败",
-			"error":           err.Error(),
-			"cache_key":       cacheKey,
-			"idempotency_key": idempotencyKey,
+			"action":  "idempotency_lock",
+			"message": "获取分布式锁失败",
+			"error":   err.Error(),
 		})
 		c.Next()
 		return
@@ -183,11 +180,9 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 	defer func() {
 		if err := ca.Unlock(ctx, lockKey); err != nil {
 			logger.ErrorGin(c, map[string]any{
-				"action":          "idempotency_unlock",
-				"message":         "释放分布式锁失败",
-				"error":           err.Error(),
-				"cache_key":       cacheKey,
-				"idempotency_key": idempotencyKey,
+				"action":  "idempotency_unlock",
+				"message": "释放分布式锁失败",
+				"error":   err.Error(),
 			})
 		}
 	}()
@@ -199,20 +194,17 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 		var resp IdempotencyResponse
 		if err := json.Unmarshal([]byte(cachedResponse), &resp); err != nil {
 			logger.ErrorGin(c, map[string]any{
-				"action":          "idempotency_unmarshal",
-				"message":         "解析缓存响应失败",
-				"error":           err.Error(),
-				"cache_key":       cacheKey,
-				"idempotency_key": idempotencyKey,
+				"action":  "idempotency_unmarshal",
+				"message": "解析缓存响应失败",
+				"error":   err.Error(),
 			})
 			c.Next()
 			return
 		}
 
-		logger.InfoGin(c, map[string]any{
-			"action":          "idempotency_cache_hit",
-			"message":         "命中缓存，返回已缓存的响应",
-			"idempotency_key": idempotencyKey,
+		logger.DebugGin(c, map[string]any{
+			"action":  "idempotency_cache_hit",
+			"message": "命中缓存，返回已缓存的响应",
 		})
 
 		// 设置缓存的响应头
@@ -231,11 +223,9 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 	// 标记请求正在处理
 	if _, err := ca.SetNX(ctx, cacheKey, constant.IdempotencyStatusPending, ttl); err != nil {
 		logger.ErrorGin(c, map[string]any{
-			"action":          "idempotency_set_pending",
-			"message":         "设置处理状态失败",
-			"error":           err.Error(),
-			"cache_key":       cacheKey,
-			"idempotency_key": idempotencyKey,
+			"action":  "idempotency_set_pending",
+			"message": "设置处理状态失败",
+			"error":   err.Error(),
 		})
 	}
 
@@ -265,40 +255,33 @@ func idempotencyMiddlewareWithTTL(c *gin.Context, ca cache.Cache, strict bool, t
 		respJSON, err := json.Marshal(resp)
 		if err != nil {
 			logger.ErrorGin(c, map[string]any{
-				"action":          "idempotency_marshal",
-				"message":         "序列化响应失败",
-				"error":           err.Error(),
-				"cache_key":       cacheKey,
-				"idempotency_key": idempotencyKey,
+				"action":  "idempotency_marshal",
+				"message": "序列化响应失败",
+				"error":   err.Error(),
 			})
 			return
 		}
 
 		if err := ca.Set(ctx, cacheKey, string(respJSON), &ttl); err != nil {
 			logger.ErrorGin(c, map[string]any{
-				"action":          "idempotency_cache_set",
-				"message":         "缓存响应失败",
-				"error":           err.Error(),
-				"cache_key":       cacheKey,
-				"idempotency_key": idempotencyKey,
+				"action":  "idempotency_cache_set",
+				"message": "缓存响应失败",
+				"error":   err.Error(),
 			})
 		} else {
-			logger.InfoGin(c, map[string]any{
-				"action":          "idempotency_cache_success",
-				"message":         "响应已缓存",
-				"idempotency_key": idempotencyKey,
-				"expiration":      ttl.String(),
+			logger.DebugGin(c, map[string]any{
+				"action":     "idempotency_cache_success",
+				"message":    "响应已缓存",
+				"expiration": ttl.String(),
 			})
 		}
 	} else {
 		// 请求失败，删除pending状态，允许重试
 		if err := ca.Delete(ctx, cacheKey); err != nil {
 			logger.ErrorGin(c, map[string]any{
-				"action":          "idempotency_delete_pending",
-				"message":         "删除失败状态失败",
-				"error":           err.Error(),
-				"cache_key":       cacheKey,
-				"idempotency_key": idempotencyKey,
+				"action":  "idempotency_delete_pending",
+				"message": "删除失败状态失败",
+				"error":   err.Error(),
 			})
 		}
 	}
